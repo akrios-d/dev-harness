@@ -13,3 +13,6 @@ description: "Write or update an architecture document (overview, ADR, functiona
 6. Keep `modules.md` in sync with the backend packages.
 7. List open questions and risks at the end. A human approves before merge.
 8. Export to Word or PDF only on request, from the Markdown (for example pandoc).
+9. Confidentiality: when a client or third-party document is given as a model, copy only its structure (section headings and level of detail). Never copy names, people, systems, hostnames, versions, figures, dates or any text from it. Use only facts from our own contracts, code and the user's answers; anything else is `ASSUMPTION:`. Before delivering, scan the draft for leaked identifiers and confirm with the user.
+10. For formal documents in Portuguese (public sector style) use `core/templates/architecture-doc-pt.md` instead of the English template.
+11. Cover at least: communication between components, key flows, topology, stack, non-functional requirements and security.
