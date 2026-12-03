@@ -39,3 +39,8 @@ test('walks gates -> review -> approval -> delivery', () => {
   assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go' }, 'x') }).step, 'approval');
   assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go', dod: 'go' }, 'x') }).step, 'delivery');
 });
+
+test('story marked Readiness: blocked is no-go', () => {
+  const r = decide({ usText: `${us({ version: '1.2.0' })}- Readiness: blocked\n` });
+  assert.equal(r.step, 'readiness');
+});

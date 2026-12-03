@@ -11,6 +11,7 @@ export function parseUs(text) {
     module: field(text, 'Module'),
     impact: field(text, 'Contract impact').toLowerCase(),
     contractVersion: field(text, 'Contract version'),
+    readiness: field(text, 'Readiness').toLowerCase(),
     acs,
   };
 }
@@ -19,6 +20,7 @@ export function readiness(us) {
   const blockers = [];
   if (!us.module || us.module.startsWith('<')) blockers.push('Module is not named');
   if (!['new', 'changed', 'none'].includes(us.impact)) blockers.push('Contract impact must be new, changed or none');
+  if (us.readiness === 'blocked') blockers.push('Story is blocked (see Blockers section)');
   if (us.acs.length === 0) blockers.push('No acceptance criteria (AC-nn: text)');
   return { go: blockers.length === 0, blockers };
 }
