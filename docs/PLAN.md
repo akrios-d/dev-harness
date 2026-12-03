@@ -23,6 +23,6 @@
 - Spec conformance testing approach on the backend (response validation vs spec).
 
 ## Open items
-- Angular LTS version to pin.
+- Angular version: 22 (decided).
 - Package registries for the Maven DTO artifact and the npm client.
 - Jira write permissions and service-account policy.
