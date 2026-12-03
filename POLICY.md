@@ -7,7 +7,7 @@
 
 ## Stack (pinned)
 - Backend: Java 21, Spring Boot 4.0.x, Maven (wrapper), Spring Modulith. Modular monolith by default. The build is Maven only: no Gradle files or Gradle commands in any repository.
-- Frontend: Angular LTS (pin the exact version in the project), generated TS client only.
+- Frontend: Angular 22 (pin the exact 22.x version in the project), generated TS client only.
 - Design System: provided by the client later. Until then, neutral components, no brand tokens.
 
 ## Internationalisation (i18n, from day one)
