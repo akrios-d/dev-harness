@@ -31,7 +31,7 @@ consume what `contracts` publishes.
 ## Layout
 
 - `examples/`: runnable sample (contracts, backend, frontend).
-- `core/`: briefs per role, templates (handoff, run-record, finding).
+- `core/`: briefs per role (incl. `architect` for architecture docs), templates (handoff, run-record, finding, architecture-doc).
 - `stacks/java`, `stacks/angular`: stack skills; `stacks/angular/design-system/` is empty until the client provides it.
 - `skills/`: curated generic skills (coding, commits, PR, review, conflicts, security, e2e, requirements, socket-pattern). Refresh with `node scripts/sync-skills.mjs <source-skills-dir>`. Stack skills for Java and Angular are in `stacks/`.
 - `gates/`: deterministic checks (Node, no dependencies).

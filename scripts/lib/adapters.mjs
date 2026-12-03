@@ -4,6 +4,7 @@ import { join } from 'node:path';
 const ROLES = {
   lead: 'Orchestrate one US end to end. Never write product code.',
   analyst: 'Produce the model (OpenAPI, functional design, ADR) in the contracts repo.',
+  architect: 'Write architecture documents and ADRs (Markdown + Mermaid) in the contracts repo.',
   backend: 'Implement the US in the Java Modulith backend.',
   frontend: 'Implement the US in the Angular frontend with the generated client.',
   reviewer: 'Review the work read-only, from a context different from the author.',

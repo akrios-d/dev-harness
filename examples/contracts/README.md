@@ -4,7 +4,7 @@ Spec-first source of truth: OpenAPI, functional design and architecture docs.
 
 - `openapi/`: one file per Modulith module, semver per file.
 - `functional/`: `US-xxx.md` with numbered ACs (`AC-01`...), rules, states, errors, Jira link.
-- `architecture/`: `modules.md` (module map), `adr/`, C4 diagrams.
+- `architecture/`: `overview.md` (architecture doc, template in the harness `core/templates/architecture-doc.md`), `modules.md` (module map), `adr/`. Diagrams are Mermaid.
 - CI: Spectral lint, openapi-diff breaking-change check, TS types (`npm run generate:ts`) and Java DTOs (`./mvnw package`, Boot 4 BOM). On `v*` tags it publishes the npm package and Maven artifact; registries and secrets must be configured first.
 - Local: `npm install && npm run lint && npm run generate:ts && ./mvnw package`; `npm run mocks` starts a Prism mock.
 
