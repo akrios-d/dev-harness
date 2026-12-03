@@ -1,0 +1,18 @@
+{
+  "name": "@team/contracts",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Generated TypeScript types for the OpenAPI contracts",
+  "types": "ts/index.d.ts",
+  "files": ["ts"],
+  "scripts": {
+    "lint": "spectral lint \"openapi/*.yaml\"",
+    "generate:ts": "node scripts/generate-ts.mjs",
+    "mocks": "prism mock openapi/example.yaml"
+  },
+  "devDependencies": {
+    "@stoplight/prism-cli": "^5.14.0",
+    "@stoplight/spectral-cli": "^6.15.0",
+    "openapi-typescript": "^7.13.0"
+  }
+}

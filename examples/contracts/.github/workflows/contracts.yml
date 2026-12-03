@@ -1,0 +1,44 @@
+name: contracts
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - run: npm ci || npm install
+      - name: Lint
+        run: npm run lint
+      - name: Breaking changes vs main
+        if: github.event_name == 'pull_request'
+        run: |
+          for f in openapi/*.yaml; do
+            git show origin/main:"$f" > /tmp/base.yaml 2>/dev/null || continue
+            npx --yes @openapitools/openapi-diff /tmp/base.yaml "$f" --fail-on-incompatible
+          done
+      - name: Generate TS client
+        run: npm run generate:ts
+      - name: Build Java DTOs
+        run: ./mvnw -B -ntp package
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: 'https://registry.npmjs.org' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - run: npm install && npm run generate:ts
+      # Configure team registries/credentials (secrets) before enabling publication.
+      - run: npm publish --access restricted
+        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
+      - run: ./mvnw -B -ntp deploy

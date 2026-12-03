@@ -1,0 +1,17 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { decide } from './lib/driver.mjs';
+
+// Usage: node next.mjs <US-id> --contracts <contracts-path> [--record <run-record.json>]
+const args = process.argv.slice(2);
+const us = args[0];
+const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
+const contracts = opt('--contracts');
+if (!us || !contracts) { console.error('usage: next.mjs <US-id> --contracts <path> [--record <file>]'); process.exit(2); }
+
+const usFile = join(resolve(contracts), 'functional', `${us}.md`);
+const recordFile = resolve(opt('--record') ?? join('.harness', 'runs', `${us}.json`));
+const usText = existsSync(usFile) ? readFileSync(usFile, 'utf8') : '';
+const runRecord = existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf8')) : null;
+
+console.log(JSON.stringify(decide({ usText, runRecord }), null, 2));

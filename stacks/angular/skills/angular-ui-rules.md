@@ -1,0 +1,21 @@
+---
+name: angular-ui-rules
+description: Design and accessibility rules for Angular UI that work without a brand Design System, enforced by lint where possible.
+---
+
+# Angular UI rules (design-system independent)
+
+Enforced by lint (`angular-eslint` `templateAccessibility` preset, enabled by default in the generated `eslint.config.js`; keep it on):
+- Interactive elements are real `button`/`a`, keyboard operable, never click handlers on `div`.
+- Images have `alt`; icon-only buttons have an accessible name; valid ARIA; no positive `tabindex`.
+- Form controls have a label; errors are tied to the field and not conveyed by colour alone.
+
+Reviewed by the reviewer (not scriptable yet):
+- Visible focus state on every interactive element; never remove outlines without a replacement.
+- Use spacing, colour, type and radius only from tokens/CSS variables; no magic numbers or hex colours in components.
+- Forms: show validation on blur or submit, preserve input on error, disable submit only while in flight.
+- Loading, empty and error states exist for every data view.
+- Responsive from 320px; touch targets at least 44px; respect `prefers-reduced-motion`.
+- All text through i18n; layouts tolerate longer translations.
+
+When the client Design System arrives, add its tokens and components under `stacks/angular/design-system/` and run the `ui-ux-audit` skill against them.

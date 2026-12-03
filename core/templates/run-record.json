@@ -1,0 +1,14 @@
+{
+  "us": "US-000",
+  "repo": "backend|frontend|contracts",
+  "contractVersion": "0.0.0",
+  "gates": {
+    "dor": "pending",
+    "readyForReview": "pending",
+    "dod": "pending"
+  },
+  "checks": [],
+  "acCoverage": { "AC-01": { "tests": [], "status": "pending" } },
+  "reviewer": null,
+  "notes": []
+}
