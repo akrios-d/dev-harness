@@ -36,7 +36,7 @@ consume what `contracts` publishes.
 - `skills/`: curated generic skills (coding, commits, PR, review, conflicts, security, e2e, requirements, socket-pattern). Refresh with `node scripts/sync-skills.mjs <source-skills-dir>`. Stack skills for Java and Angular are in `stacks/`.
 - `gates/`: deterministic checks (Node, no dependencies).
 - `adapters/`: notes per tool; the files are generated into each project by `setup.mjs`.
-- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a US), `sync-skills.mjs`.
+- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a US), `sync-skills.mjs`, `intake.mjs` (legacy-migration intake: validates a `specs/` package and its generated user stories, converts them to harness US files and reports blockers).
 - `docs/PLAN.md`, `docs/PILOT.md`: decisions, roadmap, pilot checklist.
 
 ## Quick start
@@ -46,5 +46,13 @@ node scripts/setup.mjs /path/to/backend  --stack java
 node scripts/setup.mjs /path/to/frontend --stack angular
 node .harness/gates.mjs              # run from the project root
 ```
+
+Legacy migration (for example OutSystems): the package from the analysis tool is not trusted, it is validated on entry.
+
+```bash
+node scripts/intake.mjs --specs <specs> --stories <GeneratedUserStories> --out <contracts> [--decisions decisions.json]
+```
+
+`decisions.json` is where humans approve stories and resolve ambiguities: `{"approved": ["US-001"], "resolved": {"AMB-F-001": "decision or ASSUMPTION: ..."}}`. Stories stay `Readiness: blocked` (the driver says no-go) until approved and all their ambiguities are decided. Output: `contracts/functional/US-*.md` and `INTAKE-REPORT.md`.
 
 See `POLICY.md` for the rules and `docs/PLAN.md` for the roadmap.
