@@ -160,7 +160,7 @@ Switching from MongoDB to DynamoDB is a single config change (`DB_PROVIDER=dynam
 | **SwiftUI** | ★★★★★ | `@StateObject` is ModelView. `View` struct is ViewController. Native fit. |
 | **Jetpack Compose** | ★★★★★ | Jetpack `ViewModel` + `@Composable`. Designed for this. |
 | **Vue 3 (composables)** | ★★★★☆ | `useXxx()` = ModelView. Same as React hooks. |
-| **Angular 22 (signals)** | ★★★★☆ | Works well. Use `providers: [XxxViewModel]` on the component to avoid singleton state. |
+| **Angular 21 (signals)** | ★★★★☆ | Works well. Use `providers: [XxxViewModel]` on the component to avoid singleton state. |
 | **C# Blazor / MAUI** | ★★★★★ | MVVM is native. Real interface injection via DI container. |
 
 ---

@@ -6,7 +6,7 @@ A tiny end-to-end sample of the flow: `US-EXAMPLE` -> contract -> backend and fr
 | --- | --- |
 | `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |
 | `backend/` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Serves `GET /examples/{id}` on port 8089. |
-| `frontend/` | Angular 22, Transloco (en/pt), generated types, accessibility lint. Dev server proxies `/examples` to the backend. |
+| `frontend/` | Angular 21, Transloco (en/pt), generated types, accessibility lint. Dev server proxies `/examples` to the backend. |
 
 ## Try it
 

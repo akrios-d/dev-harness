@@ -5,7 +5,7 @@ description: Implement a US in Angular using only the generated TypeScript clien
 
 # Angular with generated client
 
-- Pin Angular 22 (exact 22.x) in `package.json`; use standalone components and signals.
+- Pin Angular 21 (exact 21.x) in `package.json`; use standalone components and signals.
 - Depend on the contracts npm package at the exact contract version of the US.
 - Never write DTOs by hand. Map generated types to view models in adapters only if needed.
 - Until the backend is ready, run the Prism/MSW mock generated from the same spec.

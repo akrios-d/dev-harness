@@ -1,6 +1,6 @@
 # Frontend
 
-Repo: `frontend` (Angular 22, pinned).
+Repo: `frontend` (Angular 21, pinned).
 
 - Use only the generated TypeScript client at the pinned contract version. No hand-written DTOs.
 - Until the backend is ready, use the generated mock (Prism/MSW) from the same spec.
