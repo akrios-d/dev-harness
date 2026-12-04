@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#777"/>
+    </marker>
+    <style>
+      .t{font-size:18px;font-weight:700;fill:#111}
+      .s{font-size:12px;fill:#666}
+      .h{font-size:14px;font-weight:700;fill:#111}
+      .b{font-size:12px;fill:#333}
+      .n{font-size:11px;fill:#666;font-style:italic}
+      .ln{stroke:#777;stroke-width:1.5;fill:none}
+    </style>
+  </defs>
+  <rect width="900" height="520" fill="#fff"/>
+
+  <text class="t" x="20" y="34">Acoplamento de contrato de domínio: o back define, o front importa</text>
+  <text class="s" x="20" y="56">Front e back são independentes; só partilham o contrato versionado.</text>
+
+  <!-- Backend -->
+  <rect x="20" y="90" width="250" height="150" rx="8" fill="#e8f1fb" stroke="#4a8fd8" stroke-width="1.5"/>
+  <text class="h" x="34" y="114">Backend Java / Maven</text>
+  <text class="b" x="34" y="138">Modelação de dados e domínio</text>
+  <text class="b" x="34" y="156">Gera o contrato (OpenAPI + modelos)</text>
+  <text class="b" x="34" y="174">Fonte única de verdade</text>
+  <text class="n" x="34" y="222">dono do contrato</text>
+
+  <!-- Contract -->
+  <rect x="325" y="90" width="250" height="150" rx="8" fill="#fff6dc" stroke="#d9a520" stroke-width="1.5"/>
+  <text class="h" x="339" y="114">Contrato de domínio</text>
+  <text class="b" x="339" y="138">Repositório versionado (semver)</text>
+  <text class="b" x="339" y="156">DTOs Java + cliente TypeScript</text>
+  <text class="b" x="339" y="174">Mudança = nova versão + ADR</text>
+  <text class="n" x="339" y="222">o ponto de acoplamento</text>
+
+  <!-- Frontend generated -->
+  <rect x="630" y="90" width="250" height="70" rx="8" fill="#e6f5ea" stroke="#4aa86a" stroke-width="1.5"/>
+  <text class="h" x="644" y="114">Angular: cliente gerado</text>
+  <text class="b" x="644" y="134">Só importa; nunca edita à mão</text>
+
+  <!-- Mapper -->
+  <rect x="630" y="185" width="250" height="55" rx="8" fill="#fff" stroke="#4aa86a" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text class="h" x="644" y="208">Camada lógica (mappers)</text>
+  <text class="b" x="644" y="226">contrato → modelo de vista</text>
+
+  <!-- Local models -->
+  <rect x="630" y="280" width="250" height="90" rx="8" fill="#e6f5ea" stroke="#4aa86a" stroke-width="1.5"/>
+  <text class="h" x="644" y="304">Modelos locais do front</text>
+  <text class="b" x="644" y="324">Formulários, estado, UI</text>
+  <text class="b" x="644" y="342">Podem e devem existir</text>
+
+  <line class="ln" x1="270" y1="165" x2="323" y2="165" marker-end="url(#a)"/>
+  <text class="n" x="274" y="156">publica</text>
+  <line class="ln" x1="575" y1="125" x2="628" y2="125" marker-end="url(#a)"/>
+  <text class="n" x="580" y="116">importa</text>
+  <line class="ln" x1="755" y1="160" x2="755" y2="183" marker-end="url(#a)"/>
+  <line class="ln" x1="755" y1="240" x2="755" y2="278" marker-end="url(#a)"/>
+
+  <!-- Rule box -->
+  <rect x="20" y="400" width="860" height="95" rx="8" fill="#f5f5f5" stroke="#bbb" stroke-width="1.5"/>
+  <text class="h" x="36" y="426">Em resumo</text>
+  <text class="b" x="36" y="448">O Java/Maven gera o contrato com a modelação de dados e o Angular apenas o importa.</text>
+  <text class="b" x="36" y="466">O front pode e deve ter modelos locais, ligados ao contrato por uma camada lógica,</text>
+  <text class="b" x="36" y="484">por isso os dois evoluem de forma independente e partilham só o contrato.</text>
+</svg>

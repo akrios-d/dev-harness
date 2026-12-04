@@ -13,7 +13,7 @@ consume what `contracts` publishes.
 | --- | --- |
 | `contracts` | OpenAPI, functional design, architecture docs (ADR, C4). CI publishes Java DTOs (Maven) and the TypeScript client (npm). |
 | `backend` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. |
-| `frontend` | Angular 22 (pinned). Uses only the generated client. |
+| `frontend` | Angular 21 (pinned). Uses only the generated client. |
 | `harness` (this repo) | Policy, briefs, skills, gates, adapters. Projects link via a `.harness/` launcher. |
 
 ## Flow per user story
