@@ -70,6 +70,8 @@ node <harness>/gates/conventional-commit.mjs <message-file>  # format check only
 
 Socket Pattern gates run on both stacks; the coding-guidelines evidence gate runs with `--record` (otherwise explicitly pending). These checks establish minimum structure/evidence, not semantic correctness or human approval. See `stacks/angular/README.md`, `stacks/java/skills/java-modulith-backend.md` and `POLICY.md` for conventions and review duties.
 
+For backend-owned new/changed contracts, the driver stays at the model step until the run-record records actual human `modelApproval` (`status`, `approvedBy`, `evidence`). It detects this mode from setup or `<backend>/docs`; `--contracts-mode backend|repo` overrides detection. A spec version does not approve the model.
+
 Legacy migration (for example a low-code platform): the package from the analysis tool is not trusted, it is validated on entry.
 
 ```bash

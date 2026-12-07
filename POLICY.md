@@ -8,6 +8,7 @@
   - `repo` (default): a separate `contracts` repo holds `openapi/`, `functional/`, `architecture/`; CI publishes the Java DTO artifact and the npm package. Use when teams or release cadences are independent.
   - `backend`: two repos. The `backend` repo owns `openapi/*.yaml` (hand-written), `docs/functional/`, `docs/architecture/`. Maven (`./mvnw generate-sources`) generates the Java DTOs and the `@team/contracts` TypeScript package into `target/`; the frontend consumes that package. Generated code is never committed or edited.
 - In both modes the contract change is approved by a human before backend and frontend start.
+- The backend-owned driver requires `modelApproval` in the run-record (`status: go`, `approvedBy`, `evidence`) for a new/changed contract. A version number alone is not approval; these fields record an actual human decision, never one inferred or granted by the agent.
 
 ## Stack (pinned)
 - Backend: Java 21, Spring Boot 4.0.x, Maven (wrapper), Spring Modulith. Modular monolith by default. The build is Maven only: no Gradle files or Gradle commands in any repository.

@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decide } from '../lib/driver.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const us = (o = {}) => `# US-1
 - Module: \`orders\`
@@ -74,4 +79,31 @@ test('mandatory Socket, reviewer conformity and authorized commit evidence canno
   assert.equal(next().step, 'gates');
   record.conventionalCommit = { authorized: true, status: 'go', evidence: 'message format passes; approved by human' };
   assert.equal(next().step, 'delivery');
+});
+
+test('backend-owned version does not imply model approval; separate repo behavior stays compatible', () => {
+  const input = { usText: us({ version: '1.2.0' }), contractsMode: 'backend' };
+  assert.equal(decide(input).step, 'model');
+  assert.equal(decide({ ...input, runRecord: { modelApproval: { status: 'go' } } }).step, 'model');
+  const approved = { modelApproval: { status: 'go', approvedBy: 'human reviewer', evidence: 'approved model PR' } };
+  assert.equal(decide({ ...input, runRecord: approved }).step, 'gates');
+  assert.equal(decide({ usText: input.usText }).step, 'implement');
+  assert.equal(decide({ usText: us({ impact: 'none' }), contractsMode: 'backend' }).step, 'implement');
+});
+
+test('next CLI detects backend-owned docs and setup mode, with an explicit repo override', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'driver-mode-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const docs = join(root, 'backend/docs');
+  mkdirSync(join(docs, 'functional'), { recursive: true });
+  mkdirSync(join(root, 'backend/openapi'), { recursive: true });
+  writeFileSync(join(docs, 'functional/US-1.md'), us({ version: '1.2.0' }));
+  const cli = resolve(dirname(fileURLToPath(import.meta.url)), '../next.mjs');
+  const next = (args = []) => JSON.parse(execFileSync(process.execPath,
+    [cli, 'US-1', '--contracts', docs, ...args], { cwd: root, encoding: 'utf8' }));
+  assert.equal(next().step, 'model');
+  assert.equal(next(['--contracts-mode', 'repo']).step, 'implement');
+  mkdirSync(join(root, '.harness'));
+  writeFileSync(join(root, '.harness/install.json'), '{"contractsMode":"backend"}');
+  assert.equal(next().role, 'human');
 });
