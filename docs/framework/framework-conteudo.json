@@ -1,0 +1,391 @@
+{
+  "version": "0.5-executiva",
+  "date": "2026-12-04",
+  "slides": [
+    {
+      "section": "Visão",
+      "title": "Framework de trabalho.\nMigração apoiada em agentes.",
+      "subtitle": "Como vamos proceder na migração do legado → Java / Angular: agentes de IA executam, com abordagem AI first e validação humana.",
+      "layout": "cover",
+      "label": "VISÃO EXECUTIVA · 04 DEZ 2026",
+      "blocks": [
+        {
+          "title": "Uma base",
+          "body": "Socket Pattern, templates e skills versionados."
+        },
+        {
+          "title": "Evidência",
+          "body": "Requisitos ligados a código, testes e documentação."
+        },
+        {
+          "title": "Controle",
+          "body": "Gates explícitos e aprovações humanas."
+        }
+      ],
+      "takeaway": "Piloto: uma fatia funcional · Prazo a definir com os dados do piloto · Desenho sujeito à validação do cliente.",
+      "notes": "Versão executiva. O detalhamento técnico e as ressalvas permanecem nas notas, não em slides adicionais. Esta entrega atualiza somente a apresentação.\n\nVisão\nRepetível: Templates, skills e pipelines versionados.\nVerificável: Requisitos ligados a código, testes e evidências.\nGovernado: Fronteiras explícitas e aprovações humanas.\nA apresentação mantém a arquitetura discutida como proposta, não como norma já homologada. Não implementa o framework. Não há cronograma técnico detalhado. A extração do legado é feita por uma ferramenta externa. Não foram reproduzidas regras de negócio com base nos valores de screenshots.\n\nEstrutura\n01 · Templates: Java e Angular separados. Estrutura, contratos e fronteiras arquiteturais verificáveis.\n02 · Skills: Procedimentos especializados, com entradas, saídas, restrições e critérios de conclusão.\n03 · CI compartilhada: Pipelines reutilizáveis; os comandos de build e geração continuam executáveis nos projetos.\n04 · Governança: Responsáveis, aprovações, rastreabilidade e política explícita para pendências e desvios.\nAgente é o executor; skill é um procedimento reutilizável. O framework inclui um coordenador da US integrado ao Jira, conforme solicitado. A base de harness é compartilhada por front/back, com agentes especializados; preveem-se harnesses separados entre origem, QA e modernização. Compartilhar fontes e evidências não implica dar acesso comum a credenciais nem unificar a governança das três equipes. O formato operacional depende do Devin disponibilizado pelo cliente.\n\nResultado\nConsistência: Uma fonte de regras e versões conhecidas.\nConfiança: Comportamento demonstrado, não presumido.\nAutonomia com controle: Devin executa dentro de limites verificáveis.\nEsta apresentação é um artefato de discussão. Ela não cria repositórios, skills operacionais, pipelines, aplicações ou infraestrutura. A versão completa deve permanecer compatível com as decisões institucionais e com os mecanismos reais disponíveis no Devin."
+    },
+    {
+      "section": "Como a IA opera",
+      "title": "Como vamos operar.",
+      "subtitle": "AI first: os agentes produzem, as pessoas decidem, os controlos verificam.",
+      "blocks": [
+        {
+          "title": "Agentes · produção",
+          "body": "Analisam o código legado e geram specs, código, testes e revisões, dentro das regras do harness."
+        },
+        {
+          "title": "Humanos · decisão",
+          "body": "Aprovam a US, o contrato e o merge. Decidem o que o agente não pode assumir."
+        },
+        {
+          "title": "Controlos · verificação",
+          "body": "Gates, go/no-go, contratos gerados e evidência por requisito mostram os erros antes de avançar."
+        }
+      ],
+      "takeaway": "O piloto define e mede as métricas (prazo, retrabalho, defeitos).",
+      "notes": "Os agentes fazem o trabalho de produção e os humanos decidem nos pontos de risco. Ganhos de prazo, custo e qualidade são hipóteses a medir no piloto, sem comparação com migração manual."
+    },
+    {
+      "section": "Devin e Copilot",
+      "title": "Dois executores. O mesmo harness.",
+      "subtitle": "Briefs, skills e gates são comuns. Cada ferramenta tem o seu adaptador.",
+      "blocks": [
+        {
+          "title": "Comum",
+          "body": "Briefs, skills, gates de CI e regras de arquitetura vivem no harness e valem para os dois."
+        },
+        {
+          "title": "A definir por fase",
+          "body": "Que fase corre em cada um, os limites de cada um e quem responde quando a IA erra."
+        },
+        {
+          "title": "Dados e modelo",
+          "body": "Onde corre, que modelo usa e que código do cliente vê. A fechar com a segurança antes do piloto."
+        }
+      ],
+      "takeaway": "O adaptador do Copilot existe. O do Devin ainda não foi validado.",
+      "notes": "Estado atual no harness: adapters/copilot e adapters/devin. O do Devin é uma proposta não validada. A divisão por fase é decisão em aberto."
+    },
+    {
+      "section": "Extração · ferramenta externa",
+      "title": "Code2Spec: do código legado a specs com evidência.",
+      "subtitle": "Agente de extração externo. Não implementa nem altera a aplicação.",
+      "path": [
+        "Código legado",
+        "Code2Spec (externo)",
+        "Specs estruturadas",
+        "Intake do harness"
+      ],
+      "blocks": [
+        {
+          "title": "O que faz",
+          "body": "Analisa o código legado e transforma o que encontra em specs estruturadas."
+        },
+        {
+          "title": "O que documenta",
+          "body": "Arquitetura, dependências, funcionalidades, interfaces e a ligação entre requisitos e implementação."
+        },
+        {
+          "title": "Limites",
+          "body": "Assinala o que não sabe. Apoia decisões e prepara a migração com base em evidência."
+        }
+      ],
+      "takeaway": "A extração é evidência, não decisão. O intake valida antes de qualquer código.",
+      "notes": "Descrição do agente de extração fornecida pela equipe de origem."
+    },
+    {
+      "section": "Escopo e entradas",
+      "title": "O que recebemos. O que entregamos.",
+      "subtitle": "A extração conta como processo externo. A nossa parte começa na revisão da US e das specs.",
+      "blocks": [
+        {
+          "title": "Entradas",
+          "body": "US/ACs, APIs em YAML, aplicação original, guidelines e Design System do cliente."
+        },
+        {
+          "title": "Piloto",
+          "body": "Fluxo de ponta a ponta. Alguns passos de entrada são dummies aprovados."
+        },
+        {
+          "title": "Saídas",
+          "body": "Java/Angular, testes, documentação TO BE e evidência. Funcionalidades opcionais fora do escopo."
+        }
+      ],
+      "takeaway": "A US e os contratos definem o comportamento. Screenshots não definem regras de negócio.",
+      "notes": "A fatia piloto foi selecionada. Dummies de escopo não se confundem com fixtures temporárias de desenvolvimento. As fontes declaradas precisam estar realmente disponíveis e aprovadas.\n\nEscopo\nNossa parte: Revisar artefatos recebidos; desenhar a solução; gerar TO BE; implementar e revisar código; produzir testes, CI e evidências.\nFora do escopo: Criar o extrator do sistema legado ou deduzir regras de negócio que não constem das fontes aprovadas.\nLimite de confiança: Sem evidências da origem, validamos consistência e implementação da spec — não equivalência integral ao legado.\nO motor apresentado tem Code2Spec na origem, Spec2Test para qualidade da especificação, desenho técnico por front/back, Spec2Code e Spec2Test para a aplicação. O extrator é uma ferramenta externa e não será recriado. O uso do Devin é obrigatório; a configuração de skills e agentes depende do ambiente institucional. A aprovação e divisão exatas de responsabilidades entre QA, negócio e arquitetura devem ser formalizadas. Sem referências aprovadas, não se demonstra equivalência integral ao legado.\n\nAplicação ao piloto\nFoco funcional: um fluxo de negócio de ponta a ponta. Implementar a fatia piloto segundo US e critérios aprovados.\nDummies de escopo: alguns passos de entrada são simplificações previstas na entrega. Não são mocks temporários nem provam integrações reais.\nFora do âmbito principal: funcionalidades opcionais ficam fora do escopo; qualquer nice-to-have depende de decisão explícita, não de iniciativa do agente.\nO foco do piloto foi definido pela equipe. Não presumir autenticação resolvida por existir uma entrada dummy. A confirmação de quais integrações serão reais e quais são dummies aprovados é pré-requisito do teste integrado. A aplicação de origem é a referência visual declarada, a conciliar com o Design System obrigatório.\n\nFontes de verdade\nUS + critérios de aceitação: Fonte funcional e técnica declarada. Deve referenciar regras, cenários, integrações e ambiguidades com identificação estável.\nEspecificações das APIs: US aponta para YAML detalhado. Preservar os contratos existentes; confirmar se o YAML é OpenAPI e qual revisão é a baseline.\nUI + Design System: Origem orienta layout e comportamento; Design System do cliente é obrigatório. Divergências exigem decisão aprovada.\nJira + guidelines: Jira acompanha trabalho, gates e evidências. Diretrizes institucionais virão das fontes aprovadas, incluindo Confluence se disponibilizado.\nOs slides afirmam que US e ACs conterão informação suficiente, que contratos serão mantidos e que a origem é referência visual. A existência real e a qualidade dessas entradas devem ser verificadas por história. Guidelines e Design System ainda serão disponibilizados. Ligação MCP a Jira/Confluence foi recomendada, não demonstrada como instalada ou autorizada.\n\nEspecificação\nComportamento: Atores, permissões, fluxos, exceções, estados de tela, regras e diferenças intencionais frente ao legado.\nContratos: Entradas e saídas; semântica de campos; erros; paginação; datas; decimais; nulabilidade e integrações.\nCritérios de aceitação: Identificadores estáveis, exemplos verificáveis e cenários de sucesso, falha e limites.\nReadiness e revisão: Aprovado, ajustes ou bloqueado; achados com impacto e dono. Confidence high não sobrepõe ambiguidades nem readiness blocked.\nNão se exige que a primeira versão contenha detalhes ainda desconhecidos do cliente. Eles precisam estar identificados como pendências, e os que bloqueiam uma fatia de implementação devem ser resolvidos antes de sua execução. Alterações na baseline geram análise de impacto em contratos, código, testes e documentação."
+    },
+    {
+      "section": "Fluxo de trabalho",
+      "title": "Construir por fatias. Validar continuamente.",
+      "subtitle": "",
+      "takeaway": "Lacuna volta à spec. Defeito volta ao código. Nenhum agente inventa a regra em falta.",
+      "notes": "Estados Jira nas caixas; setas tracejadas são os retornos. Sem decisão, a história fica em Refinement. As setas resumem o percurso, não impõem um waterfall. A execução deve conter retornos explícitos entre descoberta, QA, implementação e validação.\n\nFluxo\nGate 1 · Definition of Ready: Escopo, spec e critérios aprovados; contratos e pré-requisitos disponíveis para a fatia. Libera a construção.\nGate 2 · Ready for Review: Mudança completa para revisão; checks exigidos aprovados; evidências e contexto disponíveis. Não é aprovação de entrega.\nGate 3 · Definition of Done: Revisão e validação aceitas, integração autorizada e documentação consistente. Concluído tecnicamente e liberável.\nOs gates e seus detalhes operacionais são uma proposta a homologar. Ready for Review é usado como nome do estado, evitando sugerir que Definition of Revision Ready seja uma expressão padronizada. Backend e frontend podem trabalhar em paralelo depois do contrato inicial. A Definition of Done aqui é técnica; deploy, homologação institucional e entrada em produção têm critérios próprios e não são presumidos pela integração do código.\n\nCiclos de feedback\nUS / spec ↔ QA: Descobrir, validar e esclarecer requisitos. Lacunas regressam à origem e ao negócio; baseline aprovada antes de construir a fatia.\nCódigo ↔ validação: Implementar, testar e corrigir em ciclos curtos. QA confronta aplicação e spec; implementação não redefine o resultado esperado.\nMudança ↔ impacto: Alteração de regra, API ou layout atualiza decisões, TO BE, testes e Jira. Reexecutar evidências e rever aprovações afetadas.\nO arranque define Code2Spec ↔ Spec2Test no refinamento e Spec2Code ↔ Spec2Test na aplicação. A camada de modernização não reexecuta a extração por conta própria: devolve achados rastreáveis aos responsáveis. O planejamento deve separar capacidade para código de capacidade para revisão, QA e correção, sem inventar percentuais. A proposta mantém iterações curtas e gates por fatia, não espera que toda a descoberta do sistema termine para iniciar qualquer implementação.\n\nTransições e controle\nLiberação de etapa: DoR exige baseline aprovada; RfR exige evidências atuais; DoD exige revisão, aceite e integração autorizados.\nFalha ou lacuna: Requisito indefinido volta a esclarecimento; defeito volta à implementação; falta de ambiente fica bloqueada. Nada vira aprovado por timeout.\nMudança invalida evidência: Novo código reexecuta os checks afetados; spec alterada exige análise de impacto e reaprovação. Histórico anterior é preservado.\nA lista de checks afetados e a invalidação de aprovações seguem regras explícitas. Não reaproveitar um relatório antigo como prova do commit atual. O histórico de estados e decisões deve usar a ferramenta de trabalho exigida pelo cliente, sem obrigar um sistema paralelo. A automação pode calcular elegibilidade e mover estados mecânicos quando autorizado, mas não criar aprovações humanas. Um rollback de estado não apaga achados nem evidências anteriores.\n\nAdoção\nPreparar: Homologar decisões, adaptar ao Devin, atualizar o pattern e preparar templates, skills e pipelines com versões fixas.\nProvar no piloto: Selecionar uma US aprovada da jornada e percorrer Jira, spec, código, TO BE, revisão, QA, E2E e PR.\nReplicar com evidência: Aceitar o piloto com responsáveis; corrigir gargalos; publicar a versão do framework e aplicar às próximas fatias.\nO foco do piloto foi indicado; a US específica, divisão em fatias e sequência de implementação precisam ser confirmadas no Jira. A cadência pretendida de backend à frente dos contratos precisa ser compatibilizada com as dependências reais. Não foi criada uma funcionalidade fictícia. O piloto deve demonstrar que checks detectam violações, que gates bloqueiam quando faltam condições e que outra pessoa reproduz o fluxo."
+    },
+    {
+      "section": "Squads híbridas",
+      "title": "Agentes geram. Pessoas validam e refinam.",
+      "subtitle": "",
+      "takeaway": "Os agentes preparam, a pessoa decide. O revisor é sempre diferente do autor.",
+      "notes": "Squad de agentes na geração de outputs e squad humana na validação e refinamento. Estados Jira e retornos no slide de fluxo.\n\nPessoas e agentes\nCoordenação + Jira: Agente acompanha a US e atualiza evidências. Responsável técnico controla escopo, dependências e decisões sem delegar aprovação ao agente.\nDevin · implementação: Executa a spec aprovada usando pattern + backend ou frontend. Entrega código, testes e referências aos requisitos.\nQA + agentes de revisão: QA valida spec e aplicação. Agentes em contextos separados apoiam revisão, cenários e evidências sem substituir o aceite institucional.\nNegócio e arquitetura: Negócio confirma regras e referências; técnica aprova solução e mudanças. O cliente determina acessos, guidelines e autoridades de entrega.\nPreveem-se harnesses separados entre origem, QA e modernização, e base comum de front/backend com agentes separados por tecnologia. Não unificar esses harnesses sem decisão. O framework de modernização expõe artefatos e evidências para QA, preservando suas responsabilidades. A separação lógica pode usar sessões independentes do Devin, conforme suporte. Quantidade de aprovadores e donos dos gates serão acordados. Agente revisor independente do implementador não é equivalente à aprovação humana ou institucional.\n\nCoordenação no Jira\nAo assumir a história: Ler US, ACs, anexos/YAML, estado e dependências. Confirmar responsável e evitar duas execuções concorrentes sobre a mesma atribuição.\nAo coordenar: Verificar DoR e GO/NO-GO; acionar especialistas; encaminhar bloqueios para QA, negócio ou técnica. Não inventar respostas ausentes.\nAo atualizar o Jira: Publicar progresso material, bloqueios e links de código, TO BE e testes. Evitar duplicatas e preservar revisões, autores e histórico.\nAo transitar ou retomar: Respeitar gates e aprovações. Reler a US antes de continuar; mudanças de baseline invalidam evidências e exigem análise de impacto.\nProcedimento de coordenação no Jira complementa as nove skills especializadas. O mecanismo real pode ser MCP ou integração aprovada, ainda não instalado ou escolhido. Não usar credenciais de uma pessoa como se fossem um agente independente. Escopo de leitura/escrita, identidade, transições e reserva/concorrência da US precisam ser definidos. Atualizações devem ser idempotentes e baseadas em mudanças materiais, não comentários periódicos sem novidade. Falha de escrita no Jira deve ser reportada e conciliada com a ferramenta antes de afirmar sincronização. O agente não substitui nem modifica silenciosamente decisões humanas, e o conteúdo de anexos não concede novas permissões.\n\nCatálogo de skills\nSocket Pattern: Princípios, contratos, direção das dependências e exemplos canônicos. A base comum para as demais skills.\nBackend: Spec → Java 21 / Spring Boot 4. Domínio puro e adapters; respeitar APIs preservadas e produzir o pacote oficial de integração.\nFrontend: Spec → Angular 21 + Design System do cliente. ModelView puro com RxJS, ponte Angular e adapters para o cliente gerado.\nRevisão: Dois modos: revisar a spec antes; revisar código e documentos depois. Não transforma achados em requisitos sem aprovação.\nAtualizar o pattern é necessário: o material atual chama o ModelView de independente de framework, mas contém exemplos com inject, signal e computed do Angular. A atualização deve refletir as decisões da conversa: RxJS no núcleo de apresentação e Angular somente na ponte e componentes. Nenhuma skill foi criada nesta entrega.\n\nCatálogo de skills\nValidação funcional: Deriva cenários dos requisitos aprovados e demonstra comportamento, limites e resultados esperados.\nE2E · Playwright: Cria e mantém jornadas de navegador, preparação de dados e evidências de execução.\nDocumentação TO BE: Gera documentos e diagramas a partir das fontes aprovadas, no formato exigido pelo cliente.\nCI: Cria e mantém pipelines centrais e configurações consumidoras; integra checks e publicação de artefatos.\nPR / MR: Prepara a mudança para revisão e entrega: descrição, rastreabilidade, evidências e política squash/rebase.\nAs nove skills especializadas são Socket Pattern, backend, frontend, revisão, validação funcional, E2E, documentação TO BE, CI e PR. Acrescenta-se o procedimento/skill de coordenação Jira usado pelo agente coordenador. A organização em arquivos e o suporte do Devin estão pendentes. Documentação gera artefatos; revisão avalia; QA mantém sua responsabilidade institucional. Instâncias executoras só precisam existir quando houver trabalho concreto.\n\nReplicabilidade\nBase de engenharia: Pattern, skills, procedimento Jira e modelos documentais. Harness comum front/back; integrações com QA/origem por artefatos.\nTemplates separados: Template backend e template frontend. Cada projeto materializa sua base; upgrades exigem mudança revisada.\nCI central + consumidores: Pipelines reutilizáveis separados dos serviços e aplicações. Regras comuns sem biblioteca global de domínio.\nManifesto do projeto: Registrar revisões de skills, origem do template, pipeline, gerador e contrato. Não depender silenciosamente de main.\nOs harnesses de origem, QA e modernização ficam separados. A base front/backend é comum, com agentes especializados e dependências explícitas; isso não implica um monorepo. Quantidade exata de repositórios pode ser ajustada. Template materializado precisa de mecanismo explícito de atualização, não ganha upgrades automaticamente. O coordenador usa Jira conforme workflow autorizado; as skills não presumem suporte a SKILL.md pelo Devin. Diretrizes do cliente e Design System entram por referências aprovadas e versionadas."
+    },
+    {
+      "section": "Agentes e skills · 1/2",
+      "title": "Da spec ao código: agentes e skills por fase.",
+      "subtitle": "",
+      "takeaway": "Borda vermelha = falta criar. Agente é o papel, skill é o que ele usa.",
+      "notes": "Agentes em harness/core/briefs. Code2Spec é a ferramenta de extração (externa). Skills em harness/skills e harness/stacks."
+    },
+    {
+      "section": "Agentes e skills · 2/2",
+      "title": "Testes, revisão e entrega: agentes e skills.",
+      "subtitle": "",
+      "takeaway": "Borda vermelha = falta criar. A skill pull-request ainda é para Azure DevOps.",
+      "notes": "Gates existentes: no-handwritten-dtos, i18n-parity, ac-coverage. SpecTestValidator (agente do QA) valida a spec na app real e gera testes e relatório. BR/SC Coverage por construir. SAST/SCA/DAST a definir no piloto."
+    },
+    {
+      "section": "Riscos de IA",
+      "title": "Riscos de IA e como os controlamos.",
+      "subtitle": "Os controlos que já existem e os que faltam.",
+      "table": {
+        "headers": [
+          "Risco",
+          "Controlo",
+          "Estado",
+          "Quem"
+        ],
+        "rows": [
+          [
+            "Alucinação e código errado",
+            "Gates, revisor diferente do autor, evidência por requisito, SpecTestValidator.",
+            "Parcial",
+            "Revisor + QA"
+          ],
+          [
+            "Regra inventada",
+            "Lacuna volta à spec; nenhum agente decide a regra ausente.",
+            "Definido",
+            "BA + QA"
+          ],
+          [
+            "Segurança e código do cliente",
+            "Skill de segurança do cliente (a integrar), secrets fora do código. Dados e modelo a fechar com o cliente.",
+            "A definir",
+            "Segurança"
+          ],
+          [
+            "Auditoria e rastreabilidade",
+            "Requisito ligado a código, teste e PR; commits convencionais.",
+            "Parcial",
+            "Tech Lead"
+          ],
+          [
+            "SAST / SCA / DAST",
+            "Âmbito e ferramentas a fechar no piloto.",
+            "A definir",
+            "Segurança"
+          ],
+          [
+            "Dependência e custo",
+            "Harness neutro com adaptadores Devin e Copilot.",
+            "Parcial",
+            "Tech Lead"
+          ]
+        ]
+      },
+      "blocks": [],
+      "takeaway": "O que está parcial ou a definir é uma lacuna assumida, não escondida.",
+      "notes": "Estado reflete o que existe hoje no harness. Nada aqui é resultado de verificação já executada."
+    },
+    {
+      "section": "Gates",
+      "title": "Três níveis de prontidão.",
+      "subtitle": "Cada passagem tem checklist, versão avaliada, evidência e responsável.",
+      "table": {
+        "headers": [
+          "Gate",
+          "Critério de saída",
+          "Evidência",
+          "Quem confirma"
+        ],
+        "rows": [
+          [
+            "Ready · DoR",
+            "US aprovada; contrato e meios disponíveis.",
+            "Baseline + pré-requisitos verificados.",
+            "QA, negócio e técnica."
+          ],
+          [
+            "Ready for Review",
+            "Mudança completa; checks atuais verdes.",
+            "PR + testes + TO BE.",
+            "CI + handoff do implementador."
+          ],
+          [
+            "Done · DoD",
+            "Revisado, validado e integrado.",
+            "Aceites + artefatos rastreáveis.",
+            "Revisores e donos da entrega."
+          ]
+        ]
+      },
+      "blocks": [],
+      "takeaway": "DoD técnico proposto: integrado e pronto a liberar. Deploy e homologação ainda não estão definidos.",
+      "notes": "Ready for Review não é aprovação do implementador sobre a própria mudança. Checklist automático não substitui julgamento humano. A fronteira exata de Done deve ser acordada com o cliente.\n\nGate 1 · DoR\nComportamento definido: US/ACs revistos por QA; cenários e exemplos aprovados. Ambiguidades bloqueantes e readiness blocked impedem implementação.\nContratos disponíveis: YAML/API de referência identificado. Para o front, pacote oficial gerado disponível; endpoints podem ainda estar em construção.\nExecução viável: GO dos pré-requisitos aplicáveis: acessos, dados e ferramentas. Para UI final, Design System e guidelines disponíveis.\nQuem libera: Coordenador reúne evidências; QA valida qualidade da spec. Negócio e técnica aprovam a baseline conforme responsabilidades acordadas.\nChecklist aplicável por fatia. Uma US de exemplo tinha confidence high e implementation_readiness blocked: é evidência do formato de status, não uma especificação. O framework deve respeitar bloqueios explícitos; completude sintática não prova prontidão semântica. Backend pode publicar contrato antes de concluir endpoints, mas não alterá-lo por conveniência frente à API preservada. Trabalho exploratório autorizado deve ser distinguido de implementação pronta para entrega. Nomes de aprovadores, esquemas e estados reais do Jira devem ser confirmados, não inventados.\n\nGate 2 · Ready for Review\nMudança completa: Código/testes ligados à US; TO BE atualizado; sem fixtures provisórias no build de entrega. Dummies de escopo aprovados são identificados.\nChecks atuais aprovados: Build, tipos, arquitetura e testes exigidos verdes para a revisão exata. Contrato e geração sincronizados; falhas não ocultadas.\nContexto para o revisor: PR com o que mudou, como reproduzir, evidências, versões, impactos de compatibilidade e pendências ou desvios declarados.\nQuem sinaliza: Devin solicita revisão com o checklist. CI valida os critérios mecânicos; revisão independente e aprovação humana ainda virão.\nO nome recomendado é Ready for Review (RfR). A convenção de checklist é local ao framework, não uma norma universal. A lista exata de checks requeridos por fatia será definida na política do projeto. Testes exigidos sem ambiente/dados são bloqueio, não sucesso. Evidências devem apontar para o commit atual; não se transporta automaticamente o status verde de outra revisão. Uma política pode sinalizar elegibilidade automaticamente, mas isso não é aprovação de conteúdo nem concessão de permissão.\n\nGate 3 · DoD\nRevisão aceita: Revisão independente concluída; achados bloqueantes resolvidos; aprovação humana registrada segundo a política do cliente.\nComportamento demonstrado: QA valida os cenários e E2E exigidos; resultados de referência e aceite confirmados. Dummies não contam como prova de integração.\nIntegração controlada: Squash após rebase e autorização; checks exigidos na revisão integrada aprovados; artefatos identificados e publicados quando aplicável.\nEntrega técnica completa: TO BE consistente, evidências rastreáveis e instruções de uso/validação. Pendências remanescentes explicitamente aceitas, sem bloqueios.\nA Definition of Done proposta cobre conclusão técnica e estado liberável, sem afirmar implantação. A entidade institucional responsável pela entrega deve aprovar essa fronteira. Se o cliente definir Done como implantado e homologado, esses critérios precisam entrar no mesmo gate; não se deve manter dois significados tácitos. Falha obrigatória não é transformada em sucesso por um texto de aceite. Exceções só existem por processo formal autorizado, com impacto e rastreabilidade, nunca por bypass silencioso do agente. A autorização para integrar não implica autorização para implantar."
+    },
+    {
+      "section": "GO / NO-GO",
+      "title": "Sem prova, não avança.",
+      "subtitle": "Bloqueia-se a etapa afetada, não o projeto todo.",
+      "table": {
+        "headers": [
+          "Condição",
+          "GO",
+          "NO-GO",
+          "Responsável"
+        ],
+        "rows": [
+          [
+            "Acessos / ambiente",
+            "Permissões e ferramentas testadas.",
+            "Só há pedido ou ticket aberto.",
+            "TI + coordenação."
+          ],
+          [
+            "US / contrato",
+            "Baseline aprovada; lacunas resolvidas.",
+            "Readiness blocked ou regra ausente.",
+            "QA + negócio + técnica."
+          ],
+          [
+            "UI final",
+            "Design System disponível e compatível.",
+            "Pacote/versão sem validação.",
+            "Responsável frontend."
+          ],
+          [
+            "Integração / E2E",
+            "API real e dados sintéticos acessíveis.",
+            "Só há dummy para provar integração.",
+            "Serviços + QA."
+          ]
+        ]
+      },
+      "blocks": [],
+      "takeaway": "Não avaliado é pendente, não é GO. Acesso pedido não é acesso disponível.",
+      "notes": "São critérios propostos, não resultados de verificações já executadas. A instalação de software segue o processo corporativo; não presumir containers locais. Nenhum acesso a produção é exigido por padrão.\n\nGO / NO-GO\nSeparar status GO, NO-GO e não avaliado. Cada verificação registra escopo, versão, instante, evidência, dono e ação de desbloqueio. Acesso inclui direitos mínimos aplicáveis: ler US e anexos, escrever atualizações autorizadas, acessar repositórios, registry, documentação e ambientes necessários. Não exigir acesso a produção para construir uma tela. Design System pode bloquear validação final do front sem impedir trabalho backend independente. Exceções exigem decisão formal e nunca viram sucesso fictício. Uma confiança de extração alta não elimina implementation_readiness blocked.\n\nProntidão do ambiente\nBase de desenvolvimento: Confirmar JDK 21, Maven Wrapper, Node/npm compatíveis, Git e IDE. Wrapper e downloads devem funcionar na rede autorizada.\nFerramentas e fontes: Validar Devin, repositórios, Jira, guidelines/Confluence, registry e Design System com as permissões realmente necessárias.\nExecução de testes: Aprovar navegadores e dependências do Playwright. Confirmar ambiente integrado, contas e dados sintéticos acessíveis.\nSem pressupor containers: WSL e Podman foram retirados da sugestão. Não depender de containers locais; confirmar alternativas institucionais quando necessárias.\nA lista mostrada para Angular/Java inclui Git, Devin, IntelliJ, Node/npm, Notepad++ e cliente API aprovado. Não explicita JDK 21 nem requisitos do Maven Wrapper. A retirada de WSL/Podman da sugestão não comprova proibição institucional; apenas impede assumir disponibilidade. Não substituir silenciosamente o banco real por um banco embarcado para declarar integração aprovada. Verificar proxy, certificados, acesso a distribuições do Gradle, dependências Maven/npm e binários de navegador de acordo com a política, sem desabilitar controles de segurança.\n\nDesign System do cliente\nReferências complementares: Origem mostra fluxo/layout; Design System define componentes e padrões. Conflitos visuais ou de comportamento exigem decisão do responsável.\nIntegração na borda: Componentes e tokens institucionais ficam na camada Angular. Modelos locais e ModelView continuam sem imports do Design System.\nGO para a UI final: Validar pacote, licença/acesso, versão Angular compatível e requisitos de acessibilidade. Não criar substituto visual para declarar conformidade.\nFoi determinado seguir o Design System do cliente, ainda a disponibilizar. Não se presume nome de biblioteca, distribuição, licença ou suporte à versão LTS proposta. O dono da decisão entre reprodução do legado e adoção de componentes/tokens atuais precisa ser indicado. Acesso à documentação não garante acesso ao pacote e ao registry. Testes devem validar interação, navegação por teclado e critérios de acessibilidade aplicáveis; screenshots sozinhos não comprovam conformidade.\n\nSegurança e operação\nIdentidade e autorização: Fluxo de autenticação, provedor, BFF ou acesso direto ainda pendentes. Autorização efetiva sempre no backend.\nDados e execução do agente: Confirmar ambientes, dados e ferramentas autorizados ao Devin. Não enviar código ou dados a destinos não aprovados.\nEntrega e evidências: Segredos fora do código; dependências verificadas conforme política; relatórios com acesso e retenção definidos.\nOperação da solução: Logs sem dados sensíveis, correlação e diagnóstico. Deploy, observabilidade e rollback dependem do padrão institucional.\nEste slide é desenho de governança, não auditoria de segurança. Verificações de dependências, segredos, supply chain, SBOM, scanners e política de retenção devem usar as soluções exigidas pelo cliente. Não criar uma segunda stack de segurança. Métricas de negócio e informações pessoais exigem tratamento conforme classificação institucional."
+    },
+    {
+      "section": "Automação e decisão",
+      "title": "Automatizar a execução. Nunca o aceite.",
+      "subtitle": "Três responsabilidades separadas.",
+      "blocks": [
+        {
+          "title": "Automático · CI",
+          "body": "Geração, build, regras de arquitetura, testes e relatórios. Só publica quando autorizado."
+        },
+        {
+          "title": "Assistido · IA",
+          "body": "Código, cenários, revisão, TO BE e acompanhamento no Jira, sempre sujeitos a verificação."
+        },
+        {
+          "title": "Humano · decisão",
+          "body": "Regras, ambiguidades, baseline, exceções, aceite e autorização de integração e entrega."
+        }
+      ],
+      "takeaway": "CI verde é prova técnica, não aprovação de negócio.",
+      "notes": "Agentes e pipelines usam somente permissões concedidas. A execução mecânica de uma integração após autorização não concede ao agente autonomia para aprovar ou implantar.\n\nAutomação × decisão\nAutomático significa mecanismo determinístico configurado: comandos, checks, geração e execução de testes. Assistido significa saída de agente que precisa de verificação: código, texto, cenários e achados não são garantias de correção. Manual significa julgamento e autorização humana. A integração pode ser executada mecanicamente pelo host depois da autorização humana exigida; isso é uma proposta, não habilitação de auto-merge. Publicar contratos iniciais pode ser autorizado antes de DoD da funcionalidade completa, em uma fatia própria. Deploy/homologação não constam como automáticos e ainda dependem do cliente."
+    },
+    {
+      "section": "Arquitetura",
+      "title": "Contratos estáveis. Camadas trocáveis.",
+      "subtitle": "Socket Pattern: interfaces nas fronteiras, dependências verificadas no build.",
+      "path": [
+        "API aprovada",
+        "Maven gera contrato → TS",
+        "Adapter / IModel",
+        "VM · RxJS",
+        "Angular + DS"
+      ],
+      "blocks": [
+        {
+          "title": "Backend",
+          "body": "Java 21, Spring Boot 4 e Maven. Domínio sem Spring/JPA; cálculo oficial no backend/serviço aprovado."
+        },
+        {
+          "title": "Contrato",
+          "body": "O Java/Maven gera o contrato com a modelagem de dados; o Angular só o importa. Modelos locais no front, ligados por uma camada lógica."
+        },
+        {
+          "title": "Frontend",
+          "body": "Angular 21 e Design System na borda. ModelView sem Angular; modelos locais e adapters isolados."
+        }
+      ],
+      "takeaway": "Confirmar o contrato OpenAPI e a precisão decimal. Não mudar a API existente por conveniência.",
+      "notes": "Strings decimais são a proposta discutida, sujeita à compatibilidade com APIs preservadas. BigDecimal no Java não garante sozinho precisão no transporte. O mesmo VM recebe adapter temporário ou real; os temporários saem antes da entrega. Dummies previstos no escopo são distintos.\n\nArquitetura backend\nNúcleo Java: Domínio, casos de uso e contratos internos sem imports de Spring, JPA ou cliente externo.\nBordas e composição: REST, persistência e integrações implementam contratos. Configuração conecta as implementações às interfaces.\nVerificação: Testes do núcleo sem contexto Spring; regras de arquitetura detectam dependências proibidas no build.\nA separação pode ser inicialmente por pacotes ou módulos, conforme o template escolhido. Ferramentas como ArchUnit são candidatas, não escolhas já aprovadas. A tecnologia de banco de dados e migrations está pendente. Evitar abstrações genéricas sem necessidade de fronteira real.\n\nArquitetura frontend\nContratos da tela: IModel define acesso aos dados; IView expõe estado observável somente para leitura; IController define ações.\nModelView puro: Usa RxJS, sem Angular nem pacote REST. Atualiza estado e coordena as operações da tela por contratos.\nPonte Angular: Converte estado em signals, liga template e ações, respeita ciclo de vida e libera assinaturas e recursos.\nO componente é o ViewController fino. A ponte pode ficar no componente ou em adapter próprio, conforme clareza e necessidade, sem impor uma classe vazia por camada. Cada tela tem instância adequada de ModelView. O build deve restringir imports de Angular e do pacote gerado no núcleo frontend.\n\nContrato entre times\nBackend 1–2 semanas à frente: Validar e publicar contrato/tipos antes da implementação completa dos endpoints. Antecedência é a cadência pretendida, não cronograma fechado.\nSem cópias manuais: Frontend não recria DTOs nem edita código gerado. Modelos locais e estado de UI continuam permitidos.\nNão redesenhar APIs: Java deve respeitar a baseline. Mudanças de tipos, erros ou serviços passam por aprovação; CI confronta implementação e contrato.\nConciliação proposta: a US referencia o YAML detalhado das APIs existentes e estas serão mantidas. YAML é formato de arquivo, não prova de que a especificação seja OpenAPI. Confirmar schema, semântica e versão; a geração exige contrato executável compatível. Se o YAML for OpenAPI aprovado, ele pode alimentar a geração na CI backend e verificar a conformidade Java; uma exportação code-first deve ser comparada com a baseline, não substituí-la silenciosamente. Gerador, estratégia de publicação e registry estão pendentes. O cliente deve ser independente de Angular e preservar o JSON real. Validar também parâmetros, endpoints, códigos HTTP, autenticação, erros e compatibilidade. Tipagem não é validação runtime.\n\nDesenvolvimento paralelo\nDurante a construção: Adapter temporário implementa IModel. Fixtures respeitam os tipos gerados quando representam o transporte REST.\nNa integração real: A composição passa a fornecer o adapter REST. Nenhum if(mock) no ModelView nem no template.\nAntes da entrega: Remover o adapter e fixtures provisórios de desenvolvimento. Fixtures legítimas de testes ficam fora do artefato de produção.\nNão se deseja um VM paralelo. O mesmo VM recebe outra implementação de IModel. Fixtures de desenvolvimento saem antes da entrega; fixtures/doubles de testes permanecem no seu escopo. Distinção crítica: alguns passos de entrada são dummies aprovados do piloto e podem fazer parte do artefato entregue, devidamente identificados. Eles não são os adapters provisórios e não devem ser removidos por uma regra cega de CI; tampouco comprovam autenticação ou integração real.\n\nDomínio de cálculo\nPrecisão decimal: BigDecimal no Java. Strings decimais são a proposta, sujeita à API preservada; confirmar precisão e serialização antes de gerar o cliente.\nFonte oficial do cálculo: Backend/serviço aprovado produz o cálculo oficial. Sem duplicação no Angular; escalas, taxas e arredondamento vêm do negócio.\nÚltima simulação vence: Fluxo RxJS ignora resultados obsoletos. Cancelamento de transporte, quando disponível, não garante interromper o servidor.\nErro não é recusa: Distinguir falha técnica de resultado de negócio. O contrato de erros e a autenticação seguem o padrão institucional.\nA conversa propôs strings para decimais exatos; a preservação de APIs existentes é um requisito adicional. Isso é um ponto a conciliar, não licença para mudar number para string. Inspecionar o contrato e a serialização. Se a precisão for perdida no transporte/parse de number, uma biblioteca decimal aplicada depois não recupera os dígitos; definir solução compatível e aprovada antes de declarar exatidão financeira. Não adotar ponto flutuante para cálculos exatos. Datas, nulabilidade e erros seguem o contrato institucional. A última simulação vence para consultas, não automaticamente para contratação. Não reimplementar cálculo de um serviço existente sem necessidade e autorização."
+    },
+    {
+      "section": "CI e integração",
+      "title": "Uma CI partilhada. Versões fixas.",
+      "subtitle": "Comandos que se repetem em local. Pipeline central com versão fixa.",
+      "blocks": [
+        {
+          "title": "Backend",
+          "body": "Maven: build, testes e geração do contrato (OpenAPI). A CI publica os DTOs Java e o cliente TypeScript."
+        },
+        {
+          "title": "Frontend",
+          "body": "Angular 21: importa o cliente gerado e valida lockfile, arquitetura, testes e build de produção, sem fixtures provisórias."
+        },
+        {
+          "title": "GitHub Actions",
+          "body": "Workflows reutilizáveis num repositório central, a construir. Gates do harness em cada PR. Integra com squash, checks e aprovação."
+        }
+      ],
+      "takeaway": "A plataforma é o GitHub. A CI e o registry ainda estão por construir. Uma atualização central não pode quebrar tudo em silêncio.",
+      "notes": "Pipelines reutilizáveis ficam em repositório central. Serviços consomem versões fixas; domínio não vira biblioteca global. Squash sozinho não comprova rebase. Não há autorização implícita de auto-merge ou implantação.\n\nCI compartilhada\nPipeline backend: Build, testes, arquitetura, conformidade com API aprovada, diferenças de contrato, geração TypeScript e publicação controlada.\nPipeline frontend: Instalação pelo lockfile, lint/tipos, arquitetura, testes, build e verificação da composição de produção.\nPipeline integrado: Ambiente aprovado, versões compatíveis e Playwright. Evidências vinculadas à revisão e ao ambiente executado.\nFixar SHA ou commit imutável equivalente, com política de atualização. Uma tag só é adequada se sua imutabilidade for garantida pela governança do host. Os comandos continuam locais; wrappers não duplicam toda a lógica central. Publicação recebe credenciais apenas em contextos autorizados e protegidos. Implantação/CD, ambientes e infraestrutura não foram acordados. A CI não deve decidir acessos ou provisionar infraestrutura sem autorização.\n\nPR / MR e versões\nPolítica Git: Atualizar a branch por rebase; integrar com squash; um commit por PR; sem merge commits na principal.\nProteção: Checks obrigatórios, revisão e restrição de push direto/bypass conforme governança. Configuração depende do host escolhido.\nCompatibilidade: Frontend fixa versão do pacote. A API implantada mantém compatibilidade durante a transição; nova versão npm não resolve isso sozinha.\nEntrega rastreável: PR registra requisitos, decisões, contratos afetados, testes, documentação e pendências ou exceções aprovadas.\nGitHub e GitLab têm modelos distintos de proteção, filas e atualização de branches. O desenho não promete equivalência exata de configuração. Não foi autorizado habilitar auto-merge ou permitir que o Devin integre mudanças sozinho. Publicação e implantação precisam seguir as autorizações institucionais. Quantidade de revisores e estratégia de branches dependem do cliente."
+    },
+    {
+      "section": "Qualidade e documentação",
+      "title": "Cada requisito com a sua evidência.",
+      "subtitle": "Testes e documentação partem da mesma baseline aprovada.",
+      "blocks": [
+        {
+          "title": "Testes em camadas",
+          "body": "Unidade, contrato e integração. Validação funcional com resultados esperados aprovados."
+        },
+        {
+          "title": "Playwright",
+          "body": "Jornadas integradas, dados sintéticos e relatório completo por versão. Dummies sempre identificados."
+        },
+        {
+          "title": "TO BE + rastreabilidade",
+          "body": "Documentos e diagramas no padrão do cliente. US, código, testes e PR ligados no Jira."
+        }
+      ],
+      "takeaway": "Evidência antiga, ambiente em baixo ou API simulada não provam a integração da versão atual.",
+      "notes": "A skill TO BE gera documentação, não toma decisões arquiteturais. E2E usa o ambiente integrado e distingue falha de produto, falha de teste e bloqueio. Não misturar resultados de revisões diferentes para produzir um relatório aparentemente completo.\n\nDocumentação\nConteúdo: Visão da solução, componentes, fluxos, integrações, contratos, modelos e diferenças aprovadas em relação ao AS IS.\nFontes: Spec aprovada, decisões arquiteturais, OpenAPI e código disponível. Origem e versão registradas.\nFormato e atualização: Usar o template documental do cliente. Distinguir planejado, implementado e pendente; atualizar no ciclo da mudança.\nO formato final, repositório, idioma institucional, diagramas obrigatórios e eventual geração de PDF/Word ainda precisam ser confirmados. Os diagramas desta apresentação são explicativos, não um TO BE aprovado da aplicação do cliente.\n\nEstratégia de qualidade\nUnidade: Regras do domínio, casos de uso, mappers e estado do ModelView. Sem Spring ou Angular quando não necessários.\nContrato e integração: Serialização real, compatibilidade OpenAPI, adapters e integrações. Persistência testada quando a tecnologia for definida.\nValidação funcional · QA: Cenários da US e referências aprovadas pelo negócio. QA valida; agentes ajudam a automatizar sem ajustar expectativas para passar.\nJornadas E2E: Comprovar os fluxos críticos pelo navegador, incluindo erros relevantes e permissões, contra o sistema integrado.\nNão são definidos percentuais arbitrários de cobertura. Os cenários devem cobrir comportamentos e riscos identificados na spec. A independência do contexto ajuda a reduzir autocontirmação, mas não substitui oráculos de teste e revisão humana. Testes automatizados não demonstram por si só conformidade regulatória.\n\nPlaywright\nConfiabilidade: Seletores por role/nome acessível; identificadores de teste quando necessários; espera por condições, sem sleeps arbitrários.\nAmbiente e dados: Dados sintéticos aprovados; preparação e limpeza controladas. E2E real não intercepta a API para fingir sucesso.\nRelatório consolidado: HTML da suíte completa por revisão e ambiente; agregar shards da mesma execução. Retries e bloqueios continuam visíveis.\nRelatório acumulativo significa visibilidade da suíte completa, não juntar execuções incompatíveis. Distinguir falha do produto, falha do teste e bloqueio ambiental. No piloto, documentar trechos dummy aprovados e pontos realmente integrados; não alegar cobertura de autenticação ou serviços omitidos. Playwright também precisa de navegadores/binários aprovados e ambiente acessível. Traces, screenshots e vídeos exigem controle de dados e retenção. Testes com API mockada ficam separados. O Design System guia componentes e acessibilidade; usar seletores estáveis sem acoplar teste à estrutura interna da biblioteca.\n\nRastreabilidade\nPergunta de negócio: Onde este comportamento está especificado? Qual exemplo aprovado define o resultado esperado?\nPergunta técnica: Que mudança o implementa? Qual contrato foi usado? Que testes verificam sucesso, erro e limites?\nPergunta de entrega: Que revisão foi executada? Em qual ambiente? Qual versão foi aprovada e quais pendências permanecem?\nUsar Jira para acompanhamento e referências, sem criar um segundo sistema de verdade. A evidência registra US/AC, revisão da baseline, commit, artefatos, ambiente e execução. O coordenador mantém os links, não copia segredos ou dados pessoais aos comentários. Métricas candidatas: critérios com evidência, bloqueios, falhas reais e reexecuções instáveis; metas só depois de baseline observada. Uma US de exemplo nunca é tratada como requisito do piloto."
+    },
+    {
+      "section": "Critérios de sucesso",
+      "title": "Funciona. Comprova-se. Repete-se.",
+      "subtitle": "Os cinco critérios de sucesso, em três resultados.",
+      "blocks": [
+        {
+          "title": "Negócio + fidelidade",
+          "body": "Fluxo piloto demonstrado e comportamento validado contra as US/ACs e referências aprovadas."
+        },
+        {
+          "title": "Qualidade",
+          "body": "Validações acordadas executadas, falhas visíveis e aceite registado por QA e responsáveis."
+        },
+        {
+          "title": "Repetibilidade + escala",
+          "body": "Outra pessoa repete o processo. Ficam artefactos reutilizáveis."
+        }
+      ],
+      "takeaway": "Cada resultado precisa de evidência e de um dono do aceite. Escalar não é teste de carga.",
+      "notes": "Não foram assumidos marcos, percentagens de cobertura nem metas de produtividade. Os resultados do piloto precisam declarar seus dummies e exclusões.\n\nCritérios de sucesso\nResultado de negócio: Fluxo piloto demonstrado, com dummies e exclusões explícitos. Evidência da jornada e aceite do negócio.\nFidelidade funcional: US/ACs ligados a cenários e referências aprovadas. Desvios identificados e validados com QA e negócio.\nQualidade: Mecanismos de validação acordados executados; falhas e bloqueios visíveis; resultado e aceite registrados.\nRepetibilidade: Versões, artefatos, processo e responsabilidades documentados. Outra pessoa consegue repetir o fluxo.\nReutilização e escala: Provas do que foi reaproveitado ou automatizado e melhorias registradas. Não confundir com teste de carga.\nOs critérios de sucesso distinguem negócio, fidelidade, qualidade, repetibilidade e escalabilidade. Escalabilidade é capacidade de repetir/ampliar o modelo, não requisito numérico de performance inventado. Não foram definidos percentuais de cobertura, metas de produtividade, SLOs ou cronograma semanal: precisam ser acordados com base real. Como o piloto possui dummies previstos, a demonstração deve dizer claramente o que foi modernizado, integrado e validado e o que permaneceu simulado por escopo. QA não deve validar por simples declaração do agente."
+    }
+  ]
+}
