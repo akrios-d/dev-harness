@@ -1,15 +1,51 @@
 ---
 name: java-modulith-backend
-description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith backend using contract-generated DTOs.
+description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith backend, organised by business module, using contract-generated DTOs.
 ---
 
 # Java Modulith backend
 
 - Java 21, Boot 4.0.x, Maven wrapper (`./mvnw`). Pin plugin versions; confirm they support Java 21.
-- One top-level package per module. Public API at the module root; internals in sub-packages.
-- Inter-module calls via events (`@ApplicationModuleListener`); keep the event publication registry enabled.
 - Add a test: `ApplicationModules.of(Application.class).verify()`; document with `Documenter`.
-- DTOs come from the contracts Maven artifact; never redefine them.
-- Add a spec-conformance test (validate responses against the OpenAPI spec).
+- Inter-module calls through the module's public API or events (`@ApplicationModuleListener`); keep the event publication registry enabled.
 - Boot 4 notes: Jackson 3 (`tools.jackson`), `@MockitoBean`, modular starters.
-- Tag tests with `US-xxx/AC-yy`.
+- Tag tests with `US-xxx/AC-yy`. Add a spec-conformance test (validate responses against the OpenAPI spec).
+- Coding-guidelines is mandatory for all implementation; conventional-commit is mandatory when an explicit commit is authorized. Record conformity in the handoff/run-record.
+
+## Socket Pattern at Java business boundaries (mandatory)
+- Follow `skills/socket-pattern/README-backend.md`. Root public API is an inbound I* port (`IExamples`), implemented by a pure use case (`application/FindExampleUseCase`); controllers/listeners inject and call that port.
+- Persistence and external clients implement internal outbound I* ports (`application/port/IExampleRepository`). The use case depends only on those interfaces/domain types, never concrete infrastructure or generated DTOs.
+- Infrastructure owns framework wiring (`@Configuration` + `@Bean`) and adapter annotations. Domain, ports and use cases have no Spring/JPA/HTTP/serialization imports.
+- `public` internal ports/use cases remain Modulith-internal. Keep exported types at the module root; do not add named interfaces merely to expose implementation details.
+- Interfaces are mandatory for inbound, persistence and external boundaries, not every entity/helper. A module with no external interaction does not need a fake outbound port.
+- Gate `socket-pattern-java` checks `src/main/java` relative to the `@SpringBootApplication` base package: module-root public I* ports, controllers/listeners using them, application/UseCase classes implementing ports, framework/HTTP/infrastructure imports in domain/use cases/ports, infrastructure Adapter/Repository/Store/Client classes implementing outbound ports. Configuration-only modules are explicitly not-applicable.
+- This is a lexical minimum, not proof: use conventional `application`, `domain`, `infrastructure`, `web` package names (optionally under `internal`), literal imports and I* port names. Complex generics, wildcard imports and unconventional package layouts need explicit review or simpler declarations. Review verifies real dependency direction/wiring and framework-free domain; Maven tests and Modulith verify remain mandatory.
+
+## Organise by business module, not by screen or layer
+- One top-level package per business capability (`orders`, `pricing`, `simulation`), named after the domain. Never one module per screen, endpoint or UI flow; a screen may call several modules.
+- **Module root = public API.** Only types in the module's base package are visible to other modules: the facade/service other modules call, the public events and the small types they exchange. Everything in sub-packages is internal to the module, even if the Java class is `public`.
+- **Group internals by responsibility only as they grow.** A small module can be a handful of classes at the root. When a module gets big, split sub-packages by responsibility, for example:
+  - `web`: controllers, request/response mapping, HTTP error handling.
+  - `application`: use-case orchestration, transactions, event publishing.
+  - `domain`: entities, value objects, domain rules, pricing/calculation logic.
+  - `infrastructure`: persistence, in-memory stores, seed data, configuration properties, external clients.
+  Create a sub-package only when it holds real code. Do not create the four packages up front, empty layers or pass-through services. Introduce interfaces at the mandatory business boundaries above, not for every helper or entity.
+- Keep mutable state and its locking inside one class of one module (for example a store or process aggregate); expose immutable snapshots or records at the module boundary.
+
+## Domain vs generated HTTP DTOs
+- The OpenAPI contract produces DTOs for the HTTP boundary only. Controllers (in `web`) map DTO to domain and back, with a small mapper. Domain and application code never import generated types.
+- Never edit generated DTOs; change the contract and regenerate. Generated code lives in `target/`, not in `src/` (gate `no-generated-in-src`).
+- In backend-owned contract mode, generate each module's DTOs into that module's `web` sub-package (`<module>.web.dto`) so they stay internal. In the separate contracts-repo mode DTOs come from the contracts Maven artifact; the same mapping rule applies.
+
+## Java visibility is not Modulith visibility
+- `public` is needed for any cross-package access inside the module (for example `web` using a domain type). It does not export anything: Modulith decides, and `verify()` fails on access to another module's internal package.
+- To expose a sub-package deliberately, use `@NamedInterface("name")` on its `package-info.java` and depend on it explicitly (`@ApplicationModule(allowedDependencies = "other :: name")`). Prefer moving the type to the module root when it is a core part of the API.
+- Make controllers, mappers and helpers package-private; make a class `public` only when another package needs it.
+
+## Moving or splitting packages safely
+- Move with the IDE or `git mv` plus package-declaration updates, then run `./mvnw verify`: `verify()` catches new illegal dependencies, and tests catch broken wiring.
+- Check: component scanning still reaches the classes (everything stays under the `@SpringBootApplication` package); tests that rely on package-private access move with the class; `@NamedInterface`, `package-info.java` and `allowedDependencies` still match; the module map in the architecture docs and the Documenter output are updated; `@ApplicationModuleTest` bootstrap modes still cover the module.
+- Do not widen visibility to make a move compile; fix the dependency direction instead (internals may depend on the root, never the root on internals' web layer).
+
+## Example
+`examples/backend` and `examples/two-repo/backend` show the shape: `example/IExamples` (public inbound API), `example/ExampleEntry` (domain model), `application/FindExampleUseCase`, `application/port/IExampleRepository`, `infrastructure/InMemoryExampleAdapter` + configuration, `web` (controller + mapper, package-private).

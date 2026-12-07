@@ -1,32 +1,31 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { Example, ExampleService } from './example.service';
-
-type State = { kind: 'loading' } | { kind: 'ready'; value: Example } | { kind: 'notFound' } | { kind: 'error' };
+import { IExampleController, IExampleModel, IExampleView } from './example.contracts';
+import { ExampleViewModel } from './example.viewmodel';
 
 @Component({
   selector: 'app-example-page',
   imports: [TranslocoDirective],
+  providers: [ExampleViewModel],
   templateUrl: './example.page.html',
 })
-export class ExamplePage {
-  private readonly service = inject(ExampleService);
+export class ExamplePage implements IExampleView, IExampleController {
+  private readonly vm: IExampleModel & IExampleView = inject(ExampleViewModel);
   private readonly transloco = inject(TranslocoService);
 
-  protected readonly state = signal<State>({ kind: 'loading' });
-  protected readonly languages = ['en', 'pt'];
+  readonly loading = this.vm.loading;
+  readonly notFound = this.vm.notFound;
+  readonly failed = this.vm.failed;
+  readonly example = this.vm.example;
+  readonly languages = this.vm.languages;
 
   constructor() {
     const id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
-    this.service.get(id).subscribe({
-      next: (value) => this.state.set({ kind: 'ready', value }),
-      error: (e: HttpErrorResponse) => this.state.set({ kind: e.status === 404 ? 'notFound' : 'error' }),
-    });
+    this.vm.load(id);
   }
 
-  protected setLanguage(lang: string) {
+  setLanguage(lang: string): void {
     this.transloco.setActiveLang(lang);
   }
 }

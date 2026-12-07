@@ -6,3 +6,15 @@
 - Pending:
 - Blockers:
 - Files touched:
+
+## Mandatory skill conformity
+- Coding guidelines assumptions (explicitly none if none):
+- Verifiable success criteria and scope trace (including newly orphaned code cleanup):
+- Every AC -> change/test or evidence-grounded no-change reason:
+- Checks actually run -> command, status, evidence/log:
+- Unverified work / manual checks (explicitly none if none):
+- Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
+- Socket Pattern (Java boundaries): module -> root inbound port/use case/internal outbound ports/adapters; framework-free domain; gate evidence:
+- Conventional Commit (only if authorized): proposed message, format-gate evidence, one concern; otherwise pending/not-applicable with reason:
+- Reviewer conformity verdict / evidence:
+- Human approval (pending until actually granted):

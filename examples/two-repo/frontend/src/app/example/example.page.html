@@ -1,0 +1,25 @@
+<ng-container *transloco="let t">
+  <h1>{{ t('example.heading') }}</h1>
+
+  <label for="language">{{ t('example.language') }}</label>
+  <select id="language" (change)="setLanguage($any($event.target).value)">
+    @for (lang of languages; track lang) {
+      <option [value]="lang">{{ lang }}</option>
+    }
+  </select>
+
+  @if (loading()) {
+    <p role="status">{{ t('example.loading') }}</p>
+  } @else if (notFound()) {
+    <p role="alert">{{ t('example.notFound') }}</p>
+  } @else if (failed()) {
+    <p role="alert">{{ t('example.error') }}</p>
+  } @else if (example(); as value) {
+    <dl>
+      <dt>{{ t('example.idLabel') }}</dt>
+      <dd>{{ value.id }}</dd>
+      <dt>{{ t('example.nameLabel') }}</dt>
+      <dd>{{ value.name }}</dd>
+    </dl>
+  }
+</ng-container>

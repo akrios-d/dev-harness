@@ -1,40 +1,64 @@
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROLES = {
+const where = (mode) => (mode === 'backend' ? 'the backend repo (openapi/ and docs/)' : 'the contracts repo');
+
+const roles = (mode) => ({
   lead: 'Orchestrate one US end to end. Never write product code.',
-  analyst: 'Produce the model (OpenAPI, functional design, ADR) in the contracts repo.',
-  architect: 'Write architecture documents and ADRs (Markdown + Mermaid) in the contracts repo.',
+  analyst: `Produce the model (OpenAPI, functional design, ADR) in ${where(mode)}.`,
+  architect: `Write architecture documents and ADRs (Markdown + Mermaid) in ${where(mode)}.`,
   backend: 'Implement the US in the Java Modulith backend.',
   frontend: 'Implement the US in the Angular frontend with the generated client.',
   reviewer: 'Review the work read-only, from a context different from the author.',
   delivery: 'Prepare commit message, PR description and Jira update text. Never merge.',
-};
+});
 
 const stackBrief = { java: 'backend', angular: 'frontend' };
 
-export function copilotAgents(harness, stack) {
+export function copilotAgents(harness, stack, mode = 'repo') {
   const files = {};
-  for (const [role, desc] of Object.entries(ROLES)) {
+  for (const [role, desc] of Object.entries(roles(mode))) {
     if ((role === 'backend' && stack !== 'java') || (role === 'frontend' && stack !== 'angular')) continue;
     files[`.github/agents/${role}.agent.md`] =
       `---\nname: ${role}\ndescription: ${desc}\n---\n\n` +
       `Follow ${harness}/POLICY.md and the brief at ${harness}/core/briefs/${role}.md.\n` +
+      `Mandatory: read .github/skills/coding-guidelines/SKILL.md before any implementation; record assumptions, scope, AC coverage and real check evidence in the handoff/run-record.\n` +
+      `When a commit is explicitly authorized, follow .github/skills/conventional-commit/SKILL.md; never commit or push automatically.\n` +
+      `Check the proposed message without committing: node ${harness}/gates/conventional-commit.mjs <message-file>.\n` +
+      (stack === 'angular' ? `Every Angular screen must follow .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md; run the socket-pattern gate.\n` : '') +
+      (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
       `Run \`node .harness/gates.mjs\` before reporting. Do not commit, push or merge.\n`;
   }
   return files;
 }
 
-export function devinPrompt(harness, stack) {
+export function devinPrompt(harness, stack, mode = 'repo') {
+  const backend = mode === 'backend';
   return [
     `Read ${harness}/POLICY.md and ${harness}/core/briefs/lead.md, then ${harness}/core/briefs/${stackBrief[stack]}.md.`,
     'Work on <US-id> in this repo only. Run readiness first; stop on no-go.',
-    `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts <contracts-path>`,
-    'Pin to the contract version stated in the US.',
+    'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
+    'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
+    ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md. Run the socket-pattern gate.`] : []),
+    ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
+    `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
+    ...(backend
+      ? ['Contract mode: backend-owned. OpenAPI lives in <backend-repo>/openapi; Maven (`./mvnw generate-sources`) generates the Java DTOs and the @team/contracts TypeScript package (needs node/npm; -Dcontracts.ts.skip=true skips it). Never edit generated code.']
+      : ['Pin to the contract version stated in the US.']),
     'Run `node .harness/gates.mjs` before reporting. Do not commit, push or merge.',
     'Write the run-record to .harness/runs/<US-id>.json and a Jira update text (level 1).',
     '',
   ].join('\n');
+}
+
+export function installSkills(harness, target, stack) {
+  const names = ['coding-guidelines', 'conventional-commit', 'socket-pattern'];
+  for (const name of names) {
+    const destination = join(target, '.github', 'skills', name);
+    mkdirSync(destination, { recursive: true });
+    cpSync(join(harness, 'skills', name), destination, { recursive: true });
+  }
+  return names;
 }
 
 export function writeAll(target, files) {

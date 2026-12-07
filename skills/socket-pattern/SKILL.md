@@ -5,6 +5,8 @@ description: "Apply this skill whenever designing or implementing screens using 
 
 # Socket Pattern — Full-Stack Hexagonal UI Architecture
 
+In this harness Socket Pattern is mandatory for Angular screens and Java business boundaries. Angular gate conventions are in `stacks/angular/README.md`; Java rules are in this skill's `README-backend.md` and `stacks/java/skills/java-modulith-backend.md`. Only these boundaries require ports; do not impose interfaces on every entity/helper.
+
 A UI architecture where every boundary between layers is defined by an explicit interface contract before any implementation is written. The interface is the **socket** — it defines the shape. The implementation is the **plug** — it must conform to the shape.
 
 Coined as "Socket Pattern" for its USB analogy: any plug that fits the socket works, regardless of what's inside.
@@ -52,9 +54,9 @@ Before writing any implementation, define what each layer exposes:
 // orders.contracts.ts
 
 export interface IOrderModel {
-  fetchOrders(userId: string): Promise<Order[]>;
-  saveOrder(data: CreateOrder): Promise<Order>;
-  deleteOrder(id: string): Promise<void>;
+  load(): void;
+  create(data: CreateOrder): void;
+  remove(id: string): void;
 }
 
 export interface IOrderView {
@@ -79,8 +81,8 @@ Knows data. Produces reactive state. Pure class — no UI concerns:
 ```ts
 // orders.viewmodel.ts
 @Injectable()
-export class OrderViewModel implements IOrderView {
-  private readonly model = inject(OrderService); // IOrderModel
+export class OrderViewModel implements IOrderModel, IOrderView {
+  private readonly model = inject(OrderService);
 
   // ── IOrderView ───────────────────────────────────────────
   readonly orders  = signal<Order[]>([]);
@@ -96,6 +98,9 @@ export class OrderViewModel implements IOrderView {
       this.loading.set(false);
     });
   }
+
+  create(data: CreateOrder): void { this.model.saveOrder(data); }
+  remove(id: string): void { this.model.deleteOrder(id); }
 }
 ```
 
@@ -111,20 +116,21 @@ Knows UI. Injects the ModelView via IView. Handles user actions:
   providers: [OrderViewModel],   // scoped to this component — not singleton
   templateUrl: './orders.html',
 })
-export class OrdersPage implements IOrderController {
+export class OrdersPage implements IOrderView, IOrderController {
   private readonly vm = inject(OrderViewModel); // IOrderView
 
   // Delegate all view state to the ViewModel
   readonly orders    = this.vm.orders;
   readonly loading   = this.vm.loading;
+  readonly saving    = this.vm.saving;
   readonly isEmpty   = this.vm.isEmpty;
   readonly canCreate = this.vm.canCreate;
 
   ngOnInit() { this.vm.load(); }
 
   // ── IOrderController ─────────────────────────────────────
-  create(data: CreateOrder): void { ... }
-  remove(id: string): void { ... }
+  create(data: CreateOrder): void { this.vm.create(data); }
+  remove(id: string): void { this.vm.remove(id); }
 }
 ```
 

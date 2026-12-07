@@ -3,6 +3,8 @@
 > The same socket principle applied server-side: every boundary between the trigger,
 > the domain, and the infrastructure is an explicit interface contract.
 
+In this harness the pattern is **mandatory for Java business boundaries**. Combine it with Spring Modulith: one business module at the top level, public inbound I* API at its root, internal use cases/outbound ports/adapters below it. Controllers/listeners call the inbound port; use cases and outbound adapters implement their respective ports. Domain/use cases/ports stay framework-free; infrastructure owns Spring wiring. Do not create interfaces per entity/helper or empty layers. See `stacks/java/skills/java-modulith-backend.md` and the two generic backend examples for the enforced conventions and lexical gate limitations.
+
 ---
 
 ## Structure (always the same)

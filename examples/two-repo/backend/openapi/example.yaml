@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info:
+  title: Example module
+  version: 0.1.0
+paths:
+  /examples/{id}:
+    get:
+      operationId: getExample
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Example' }
+        '404':
+          description: Not found
+components:
+  schemas:
+    Example:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        name: { type: string }

@@ -5,12 +5,22 @@ import { join } from 'node:path';
 import { checkNoHandwrittenDtos } from './no-handwritten-dtos.mjs';
 import { checkI18nParity } from './i18n-parity.mjs';
 import { checkAcCoverage } from './ac-coverage.mjs';
+import { parseUs } from '../scripts/lib/driver.mjs';
+import { checkSocketPattern } from './socket-pattern.mjs';
+import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
+import { checkCodingGuidelines } from './coding-guidelines.mjs';
+import { checkConventionalCommit } from './conventional-commit.mjs';
+import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
 const args = process.argv.slice(2);
 const stack = args[args.indexOf('--stack') + 1];
 const usIdx = args.indexOf('--us');
 const usFile = usIdx >= 0 ? args[usIdx + 1] : undefined;
+const cmIdx = args.indexOf('--contracts-mode');
 const root = process.cwd();
+const explicitMode = cmIdx >= 0 ? args[cmIdx + 1] : undefined;
+if (explicitMode && !MODES.includes(explicitMode)) { console.error(`--contracts-mode must be one of: ${MODES.join(', ')}`); process.exit(2); }
+const mode = ['java', 'angular'].includes(stack) ? detectMode(stack, root, explicitMode) : 'repo';
 const results = [];
 
 function cmd(name, command, argv) {
@@ -24,7 +34,10 @@ function preflight(msg, ok) {
   process.exit(1);
 }
 
-if (stack === 'java') {
+if (mode === 'backend') {
+  for (const p of backendModePreflight(stack, root)) preflight(p, false);
+  if (stack === 'angular') preflight('node_modules missing. Run: npm run generate:contracts && npm install', existsSync(join(root, 'node_modules')));
+} else if (stack === 'java') {
   const pom = existsSync(join(root, 'pom.xml')) ? readFileSync(join(root, 'pom.xml'), 'utf8') : '';
   const m = pom.match(/<groupId>([^<]+)<\/groupId>\s*<artifactId>(contracts-dto)<\/artifactId>/);
   if (m) {
@@ -38,18 +51,35 @@ if (stack === 'java') {
 
 if (stack === 'java') {
   cmd('mvn verify', './mvnw', ['-B', 'verify']);
+  results.push(checkNoCommittedGeneratedJava(root));
+  results.push(checkJavaSocketPattern(root));
 } else if (stack === 'angular') {
+  if (mode === 'backend') {
+    cmd('generate contracts', 'npm', ['run', 'generate:contracts']);
+    preflight('@team/contracts is not linked or its backend target/ was cleaned. Run: npm install (after npm run generate:contracts)', existsSync(join(root, 'node_modules', '@team', 'contracts')));
+  }
   cmd('lint', 'npm', ['run', 'lint', '--if-present']);
   cmd('test', 'npm', ['test', '--', '--watch=false']);
   cmd('build', 'npm', ['run', 'build']);
   results.push(checkNoHandwrittenDtos(root));
   results.push(checkI18nParity(root));
+  results.push(checkSocketPattern(root));
 } else {
-  console.error('usage: run.mjs --stack java|angular');
+  console.error('usage: run.mjs --stack java|angular [--contracts-mode repo|backend] [--us <file>]');
   process.exit(2);
 }
 
 if (usFile) results.push(checkAcCoverage(root, usFile));
+const recordIdx = args.indexOf('--record');
+if (recordIdx >= 0) results.push(checkCodingGuidelines(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8')),
+  usFile ? parseUs(readFileSync(usFile, 'utf8')).acs.map((ac) => ac.id) : []));
+else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.json> before Ready for Review');
+const messageIdx = args.indexOf('--message-file');
+if (messageIdx >= 0) results.push(checkConventionalCommit(readFileSync(args[messageIdx + 1], 'utf8')));
 
-for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}`);
+for (const r of results) {
+  console.log(`${r.status === 'not-applicable' ? 'NOT-APPLICABLE' : r.ok ? 'PASS' : 'FAIL'} ${r.name}`);
+  for (const finding of r.findings ?? []) console.error(finding);
+  for (const file of r.notApplicable ?? []) console.log(`NOT-APPLICABLE ${r.name}: ${file} (${r.name === 'socket-pattern' ? 'non-screen component' : 'no business boundary'})`);
+}
 process.exit(results.every((r) => r.ok) ? 0 : 1);

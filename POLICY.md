@@ -1,14 +1,25 @@
 # Policy
 
 ## Sources of truth
-- The approved US and its ACs (`contracts/functional/US-xxx.md`) are the functional source.
-- The OpenAPI spec in `contracts` is the contract source. Code conforms to the spec, never the reverse.
-- Architecture decisions live in `contracts/architecture/adr/`.
+- The approved US and its ACs (`functional/US-xxx.md`) are the functional source.
+- The hand-written OpenAPI spec is the contract source. Code conforms to the spec, never the reverse (contract-first; no OpenAPI generated from controllers, and no generated controllers unless an ADR decides it).
+- Architecture decisions live in `architecture/adr/`.
+- Where they live depends on the contracts mode (chosen per project, recorded by `setup.mjs --contracts`):
+  - `repo` (default): a separate `contracts` repo holds `openapi/`, `functional/`, `architecture/`; CI publishes the Java DTO artifact and the npm package. Use when teams or release cadences are independent.
+  - `backend`: two repos. The `backend` repo owns `openapi/*.yaml` (hand-written), `docs/functional/`, `docs/architecture/`. Maven (`./mvnw generate-sources`) generates the Java DTOs and the `@team/contracts` TypeScript package into `target/`; the frontend consumes that package. Generated code is never committed or edited.
+- In both modes the contract change is approved by a human before backend and frontend start.
 
 ## Stack (pinned)
 - Backend: Java 21, Spring Boot 4.0.x, Maven (wrapper), Spring Modulith. Modular monolith by default. The build is Maven only: no Gradle files or Gradle commands in any repository.
 - Frontend: Angular 21 (pin the exact 21.x version in the project), generated TS client only.
 - Design System: provided by the client later. Until then, neutral components, no brand tokens.
+
+## Mandatory implementation and commit skills
+- `skills/coding-guidelines/SKILL.md` applies to every implementation: explicit assumptions, verifiable success criteria, minimal scope, cleanup of newly orphaned code, real checks and complete AC coverage. Record conformity and unverified work in the handoff/run-record.
+- `skills/socket-pattern/SKILL.md` is mandatory for every Angular screen: contracts first, viewmodel implements IModel + IView, component implements IView + IController. Data access/state derivation belongs in the viewmodel, templates only bind state and invoke controller actions. See `stacks/angular/README.md` for file conventions and gate limits. Shared non-screen components and the application shell are explicitly not-applicable.
+- Java business boundaries also require Socket Pattern (`skills/socket-pattern/README-backend.md`): public module-root I* inbound port, framework-free use case/domain, internal persistence/external I* outbound ports implemented by adapters. Inbound controllers/listeners **call** the inbound port; they do not implement it. Infrastructure configuration wires the use case. Ports are mandatory at these boundaries, not per entity/helper.
+- `skills/conventional-commit/SKILL.md` is mandatory **when a commit is authorized**: Conventional Commits, one concern, one commit per PR after human rebase/squash. It does not grant permission to commit/push. Validate the proposed message with `node <harness>/gates/conventional-commit.mjs <message-file>` before requesting approval.
+- Setup delivers coding-guidelines, conventional-commit and socket-pattern to both stacks. Other skills are not made mandatory by this section.
 
 ## Internationalisation (i18n, from day one)
 - Every user-facing string goes through i18n; no hard-coded text in templates or components.
@@ -24,20 +35,22 @@
 - PKCE and client settings are configurable per environment.
 
 ## Modulith
-- One top-level package per module; public API at the module root, internals in sub-packages.
+- One top-level package per business module (not per screen); public API at the module root, internals in sub-packages grouped by responsibility only when needed (`web`, `application`, `domain`, `infrastructure`; no mandatory layers or unnecessary interfaces). See `stacks/java/skills/java-modulith-backend.md`.
+- Domain code never uses generated HTTP DTOs; controllers map at the boundary. Java `public` is not Modulith API: only the module root (or a `@NamedInterface`) is visible to other modules.
 - Cross-module communication through events (`@ApplicationModuleListener`) when possible.
 - Extraction to a microservice requires an ADR with a real reason (scale, deploy cadence, team ownership).
 - `ApplicationModules.of(App.class).verify()` must pass.
 
 ## Gates (status: pending | go | no-go | not-applicable; absence = pending)
-- **DoR**: US approved, ACs testable, module identified, contract impact known.
-- **Ready for Review**: deterministic gates green, every AC mapped to a test.
-- **DoD**: review done by an executor distinct from the author, human approval.
+- **DoR**: US approved, ACs testable, module identified, contract impact known; mandatory skills read and success criteria/assumptions recorded before implementation.
+- **Ready for Review**: deterministic gates green (including Socket Pattern for Angular and Java), every AC mapped to a test or evidence-grounded no-change reason, coding-guidelines conformity evidence recorded. Run gates with `--record <run-record.json>`; without it coding evidence is pending, not approval-ready.
+- **DoD**: review done by an executor distinct from the author, mandatory skill conformity reviewed with evidence, human approval. If delivery includes an authorized commit, its message must pass the Conventional Commits format gate; no message yet means pending, not automatic permission.
+- Deterministic coding-guidelines gate checks only the evidence record's required fields and reported statuses. Review verifies real execution, simplicity, scope relevance, assumptions, all ACs and manual checks; humans approve remaining uncertainty. Scripts cannot prove behavioral conformity.
 
 ## Boundaries
 - Deterministic (CI/scripts) vs AI-assisted vs human are kept separate. An instruction is not a check.
 - Contract change after the model is approved reopens step 2 and invalidates affected work.
-- No hand-written DTOs in frontend; no mocks outside the generated ones.
+- No hand-written DTOs in frontend; no mocks outside the generated ones. No generated code committed under `src/` in the backend (gate `no-generated-in-src`).
 - No autonomous merge, deploy or commit. PR only when authorized. Rebase + squash, one commit per PR.
 - Jira: out of the core. Level 1 manual update text by default; native or scripted sync only when approved.
 - No client material in this repo. English by default; another language only on request.

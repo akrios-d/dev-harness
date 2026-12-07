@@ -1,0 +1,26 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - name: Lint OpenAPI
+        run: npx --yes @stoplight/spectral-cli@6 lint "openapi/*.yaml"
+      - name: Breaking changes vs main
+        if: github.event_name == 'pull_request'
+        run: |
+          for f in openapi/*.yaml; do
+            git show origin/main:"$f" > /tmp/base.yaml 2>/dev/null || continue
+            npx --yes @openapitools/openapi-diff /tmp/base.yaml "$f" --fail-on-incompatible
+          done
+      - name: Generate, build and test (Java DTOs + TypeScript package)
+        run: ./mvnw -B -ntp verify

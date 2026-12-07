@@ -1,0 +1,32 @@
+# Two-repo example (backend-owned contract)
+
+Same `US-EXAMPLE` flow as `../`, without a contracts repo. Contract-first: `backend/openapi/example.yaml` is hand-written; nothing is generated from controllers.
+
+Socket Pattern is mandatory on both stacks: Java root `IExamples`, pure use case and internal repository port/adapter; Angular contracts, component-scoped viewmodel and delegating page. Coding-guidelines/authorized Conventional Commits evidence follows the same policy as the three-repo variant.
+
+| Folder | What it is |
+| --- | --- |
+| `backend/openapi/` | Hand-written OpenAPI, one file per Modulith module. |
+| `backend/docs/` | `functional/` (user stories), `architecture/` (overview, module map, ADRs). |
+| `backend/contracts-ts/` | Build helper run by Maven: openapi-typescript -> `@team/contracts` package. |
+| `backend/` (rest) | Java 21, Boot 4, Modulith. DTOs are generated into `example.web.dto` (target/). |
+| `frontend/` | Angular 21 + Transloco. `@team/contracts` is `file:../backend/target/generated-clients/typescript`. |
+
+## Commands
+
+```bash
+# Backend: generate (DTOs + TS package), build, test, Modulith verify
+cd backend && ./mvnw -B verify            # Java-only: ./mvnw -B verify -Dcontracts.ts.skip=true
+# Frontend: generate through the backend Maven build, link, test
+cd ../frontend && npm run generate:contracts && npm install && npm test -- --watch=false
+
+# Harness (run from each repo; link once with --contracts backend)
+node ../../../scripts/setup.mjs ../backend --stack java --contracts backend
+node ../../../scripts/setup.mjs . --stack angular --contracts backend
+node ../../../scripts/next.mjs US-EXAMPLE --contracts ../backend/docs
+```
+
+## Notes
+- Node/npm are required for the TypeScript package. `mvn clean` removes it; run `npm run generate:contracts && npm install` in the frontend again (the gate says so).
+- Spec changes are approved by a human first, then `./mvnw generate-sources`. Breaking-change and lint checks run in `backend/.github/workflows/ci.yml`.
+- Generated code is never committed (`target/`), and the `no-generated-in-src` gate enforces it for Java.
