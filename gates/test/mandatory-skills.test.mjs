@@ -76,3 +76,13 @@ test('security evidence checks fields, counts and the mechanical verdict rule', 
   assert.equal(securityVerdict([finding({ introducedByChange: 'No, already existed' })], 'diff'), 'APPROVE');
   assert.equal(securityVerdict([finding({ introducedByChange: 'No, already existed' })], 'full'), 'BLOCK MERGE');
 });
+
+test('security evidence reports malformed finding entries instead of throwing', async () => {
+  const { checkSecurityReview } = await import('../security-review.mjs');
+  for (const bad of [null, 'x', 7]) {
+    const r = checkSecurityReview({ securityReview: { mode: 'diff', scope: 's', stack: 'Java', report: 'r', verdict: 'APPROVE',
+      counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [bad], checkedWithNoFindings: [], notChecked: [] } });
+    assert.equal(r.ok, false);
+    assert.match(r.findings.join('\n'), /must be an object/);
+  }
+});

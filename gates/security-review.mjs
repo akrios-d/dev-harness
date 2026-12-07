@@ -34,6 +34,7 @@ export function checkSecurityReview(record) {
   if (!list) findings.push('record findings explicitly (an empty list means none found)');
   else {
     list.forEach((f, i) => {
+      if (!f || typeof f !== 'object') { findings.push(`finding #${i + 1}: must be an object`); return; }
       const label = f?.id ?? `#${i + 1}`;
       if (!text(f?.id) || !/^SEC-\d{3,}$/.test(f.id)) findings.push(`finding ${label}: id must look like SEC-001`);
       if (!LEVELS.includes(f?.criticality)) findings.push(`finding ${label}: criticality must be one of ${LEVELS.join('/')}`);
@@ -51,7 +52,7 @@ export function checkSecurityReview(record) {
     findings.push('counts do not match the recorded findings');
   }
   if (!VERDICTS.includes(sec.verdict)) findings.push(`verdict must be one of ${VERDICTS.join(' | ')}`);
-  else if (list && MODES.includes(sec.mode)) {
+  else if (list && list.every((f) => f && typeof f === 'object') && MODES.includes(sec.mode)) {
     const expected = securityVerdict(list, sec.mode);
     if (sec.verdict !== expected) findings.push(`verdict ${sec.verdict} does not follow the verdict rule (expected ${expected})`);
     else if (['BLOCK MERGE', 'FIX BEFORE MERGE'].includes(sec.verdict)) findings.push(`security verdict ${sec.verdict} blocks review/delivery until findings are fixed and re-reviewed`);
