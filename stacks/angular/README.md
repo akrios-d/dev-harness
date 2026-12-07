@@ -15,6 +15,31 @@ Run `node <harness>/gates/socket-pattern.mjs` from the project, or the normal An
 
 `examples/frontend` and `examples/two-repo/frontend` demonstrate the pattern with component-scoped viewmodels, generated types, i18n and unchanged HTTP behavior.
 
+## OBSERVABILITY (mandatory)
+
+Register an API-scoped `HttpInterceptorFn` supplying `X-Correlation-ID` and W3C
+`traceparent` (reuse active context with full browser tracing). Never send these
+headers to untrusted origins; cross-origin APIs need an explicit allowlist and
+matching CORS header policy. The examples create a request trace context for
+same-origin `/examples/` calls; they do not export browser spans or implement a
+full browser tracing SDK.
+
+Register a centralized `ErrorHandler`, route HTTP failures through it without
+swallowing them, and initialize web-vitals `onCLS`, `onINP`, `onLCP`. Report only
+fixed event codes and numeric name/value metrics, not PII, full NIFs, secrets,
+raw error messages/stacks, URLs, form values, metric IDs or element attribution.
+The examples use a minimal JSON console sink; production needs an approved,
+access-controlled telemetry sink/retention policy. Omit personal data; mask any
+explicitly justified identifier before logging, never after transmission.
+
+Run `node <harness>/gates/observability.mjs --stack angular` (also in normal gates).
+Record `observability` status/evidence/signals/privacy before review and distinct
+`.review` evidence before delivery. The lexical check looks for an interceptor,
+ErrorHandler/provider registration and web-vitals calls, excluding comments and
+tests. It cannot resolve imports/DI, prove initialization, live trace continuity,
+export or privacy. Exercise failures, verify backend trace/log correlation and
+inspect real telemetry payloads independently.
+
 ## Backend-owned business rules (mandatory)
 
 In both contract layouts, business rules ALWAYS belong in the backend: formulas, business constants, limits, business defaults and business-rule validations. Angular only presents/formats data, collects input and calls the generated client. Business data, constraints, defaults and validation decisions must come from the backend's human-approved OpenAPI contract. Bind returned metadata (for example `[max]="constraints.maximum"`), display backend error codes through i18n, and format with locale-aware pipes; never calculate totals, infer eligibility, invent defaults or duplicate validation policy locally. Missing metadata reopens the model step for human approval and regeneration.

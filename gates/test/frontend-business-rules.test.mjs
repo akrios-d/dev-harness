@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -125,6 +125,9 @@ test('evidence requires a passing result, execution evidence and an approved con
 
 test('CLI reports pass/fail; runner enforces actual code and recorded evidence in either layout', (t) => {
   const root = project(t, {
+    ...Object.fromEntries(['observability.interceptor.ts', 'telemetry.ts', 'app.config.ts'].map((file) => [
+      `src/${file}`, readFileSync(join(harness, 'examples/frontend/src/app', file), 'utf8'),
+    ])),
     'src/orders.service.ts': 'const total = response.total;',
     'public/i18n/en.json': '{"total":"Total"}',
     'package.json': JSON.stringify({ scripts: Object.fromEntries(
@@ -138,6 +141,7 @@ test('CLI reports pass/fail; runner enforces actual code and recorded evidence i
     checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
     acCoverage: { 'AC-01': { status: 'go', tests: ['display total'] } },
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved example.yaml v1.0.0' },
+    observability: { status: 'go', evidence: 'observability: PASS log', signals: 'runtime checks log', privacy: 'payload inspection log' },
   };
   const run = (mode) => spawnSync(process.execPath, [join(harness, 'gates/run.mjs'),
     '--stack', 'angular', '--contracts-mode', mode, '--record', 'run.json'], { cwd: root, encoding: 'utf8' });
@@ -146,6 +150,10 @@ test('CLI reports pass/fail; runner enforces actual code and recorded evidence i
     const result = run(mode);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PASS frontend-business-rules-evidence/);
+    writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, observability: undefined }));
+    const missingObservability = run(mode);
+    assert.equal(missingObservability.status, 1);
+    assert.match(missingObservability.stdout, /FAIL observability-evidence/);
     writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, frontendBusinessRules: undefined }));
     const missing = run(mode);
     assert.equal(missing.status, 1, missing.stdout + missing.stderr);

@@ -12,6 +12,7 @@ import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
 import { checkSpringConfigYaml, checkSpringConfigYamlEvidence } from './spring-config-yaml.mjs';
+import { checkObservability, checkObservabilityEvidence } from './observability.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
@@ -75,7 +76,10 @@ if (stack === 'java') {
 }
 
 if (usFile) results.push(checkAcCoverage(root, usFile));
+results.push(checkObservability(root, stack));
 const recordIdx = args.indexOf('--record');
+if (recordIdx >= 0) results.push(checkObservabilityEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
+else console.log('PENDING observability-evidence: pass --record <run-record.json> before Ready for Review');
 if (recordIdx >= 0) results.push(checkCodingGuidelines(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8')),
   usFile ? parseUs(readFileSync(usFile, 'utf8')).acs.map((ac) => ac.id) : []));
 else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.json> before Ready for Review');

@@ -13,6 +13,8 @@ const us = (o = {}) => `# US-1
 - Contract version: ${o.version ?? '0.0.0'}
 - AC-01: Order is created
 `;
+const observability = () => ({ status: 'go', evidence: 'observability gate PASS log', signals: 'runtime trace/metrics log',
+  privacy: 'allowlisted payload inspection log', review: { status: 'go', evidence: 'independent runtime/privacy verification' } });
 
 test('missing US blocks', () => {
   assert.equal(decide({ usText: '' }).step, 'blocked');
@@ -64,7 +66,7 @@ test('ready-for-review flag cannot bypass mandatory evidence or missing AC cover
 
 test('mandatory Socket, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
   const record = {
-    repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer',
+    repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', observability: observability(),
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved spec v1.0.0',
       review: { status: 'go', evidence: 'backend ownership traced to approved spec' } },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
@@ -114,7 +116,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
   const sec = (o = {}) => ({ mode: 'diff', scope: 'main...HEAD, 3 files', stack: 'Java 21, Spring Boot', report: '.harness/security/US-1.md', verdict: 'APPROVE',
     counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: ['Injection'], notChecked: [], ...o });
   const rec = (securityReview) => ({
-    repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview,
+    repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview, observability: observability(),
     springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
       review: { status: 'go', evidence: 'reviewed' } },
@@ -135,7 +137,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
 test('frontend runs in both layouts require passing business-rule evidence before review and ownership verification before delivery', () => {
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
-      repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' },
+      repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, observability: observability(),
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR' },
       codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
         review: { status: 'go', evidence: 'reviewed scope and execution' } },
@@ -170,7 +172,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
 test('backend review/delivery require passing YAML configuration evidence in either layout', () => {
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
-      repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' },
+      repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, observability: observability(),
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
       codingGuidelines: { assumptions: [], successCriteria: ['YAML configuration'], scopeReview: 'configuration only', unverified: [],
         review: { status: 'go', evidence: 'reviewed' } },
@@ -198,5 +200,49 @@ test('backend review/delivery require passing YAML configuration evidence in eit
     assert.equal(next().step, 'delivery');
     record.springConfigYaml.status = 'no-go';
     assert.equal(next().step, 'gates');
+  }
+});
+
+test('observability blocks review/delivery in both stacks/layouts until runtime/privacy evidence and review exist', () => {
+  for (const contractsMode of ['repo', 'backend']) {
+    for (const repo of ['backend', 'frontend']) {
+      const record = {
+        repo, reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' },
+        modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
+        codingGuidelines: { assumptions: [], successCriteria: ['observable behavior'], scopeReview: 'observability only',
+          unverified: [], review: { status: 'go', evidence: 'reviewed' } },
+        checks: [{ command: 'observability gate', status: 'go', evidence: 'log' }],
+        acCoverage: { 'AC-01': { tests: ['observability test'], status: 'go' } },
+        socketPattern: { status: 'go', evidence: 'log' },
+        springConfigYaml: { status: 'go', evidence: 'log' },
+        frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec',
+          review: { status: 'go', evidence: 'ownership verified' } },
+        securityReview: { mode: 'diff', scope: 'observability change', stack: 'Java', report: 'report ref',
+          verdict: 'APPROVE', counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+          findings: [], checkedWithNoFindings: [], notChecked: [], review: { status: 'go', evidence: 'reviewed' } },
+      };
+      const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+      assert.match(next().reason, /Mandatory observability/);
+      for (const fields of [{ status: 'pending' }, { status: 'no-go' }, { status: 'not-applicable' },
+        { evidence: '' }, { signals: '' }, { privacy: '<placeholder>' }]) {
+        record.observability = { ...observability(), ...fields };
+        assert.equal(next().step, 'gates');
+      }
+      record.observability = observability();
+      record.reviewer = null;
+      assert.equal(next().step, 'review');
+      record.reviewer = 'distinct-context';
+      for (const review of [undefined, { status: 'pending', evidence: '' }, { status: 'go', evidence: '' }]) {
+        record.observability.review = review;
+        assert.match(next().reason, /independent runtime and privacy/);
+      }
+      record.observability = observability();
+      record.gates.dod = 'pending';
+      assert.equal(next().step, 'approval');
+      record.gates.dod = 'go';
+      assert.equal(next().step, 'delivery');
+      record.observability.status = 'no-go';
+      assert.equal(next().step, 'gates');
+    }
   }
 });

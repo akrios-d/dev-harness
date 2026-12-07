@@ -43,6 +43,28 @@ contract version. The harness is still shared tooling, not a fourth application
 repo. Working sample: `examples/contracts`, `examples/backend`, `examples/frontend`.
 Existing `.harness/install.json` mode selections are preserved until setup is rerun.
 
+## OBSERVABILITY (mandatory)
+
+Both layouts require Spring Boot 4 Actuator (health/readiness/liveness, info,
+metrics), Micrometer + OpenTelemetry/OTLP, W3C `traceparent` frontend -> backend,
+JSON logs with `traceId`/`spanId`/validated `correlationId`, and bounded business
+metrics per Modulith module. Configure Spring only in `application.yaml`; keep
+management access private/protected. Angular registers an API correlation/trace
+interceptor, centralized `ErrorHandler` and CLS/INP/LCP web-vitals.
+
+Never log PII, secrets or full NIFs: omit personal fields, or mask before logging
+where explicitly justified. Do not capture bodies, tokens, sensitive URLs or raw
+frontend errors. Both example layouts use privacy-safe events and local management
+listeners; collector export/production controls still need environment setup.
+
+Run `node <harness>/gates/observability.mjs --stack java|angular` from each repo
+(also in the normal runner). Before review record `observability.status: go`,
+command/log `evidence`, runtime `signals` and `privacy` checks; before delivery
+record independent `.review` evidence. Missing/failing evidence blocks the driver.
+**This is a lexical heuristic**, not proof of export, context continuity,
+redaction, security or instrumentation quality. See `POLICY.md` for limits and
+review duties. Rerun setup to refresh existing adapter instructions.
+
 ## Flow per user story
 
 1. **Readiness**: DoR gate on the approved US and ACs.

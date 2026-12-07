@@ -3,6 +3,7 @@ import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
 import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
 import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mjs';
+import { checkObservabilityEvidence } from '../../gates/observability.mjs';
 
 const field = (text, name) => {
   const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
@@ -65,6 +66,10 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
     const ownership = checkFrontendBusinessRulesEvidence(runRecord);
     if (!ownership.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory frontend-business-rules evidence is incomplete or failing.', blockers: ownership.findings };
   }
+  if (['backend', 'frontend'].includes(runRecord.repo)) {
+    const observability = checkObservabilityEvidence(runRecord);
+    if (!observability.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory observability evidence is incomplete or failing.', blockers: observability.findings };
+  }
   if (!runRecord.reviewer) return { step: 'review', role: 'reviewer', reason: 'Use a context different from the author.' };
   if (runRecord.codingGuidelines?.review?.status !== 'go' || !runRecord.codingGuidelines.review.evidence?.trim()) {
     return { step: 'review', role: 'reviewer', reason: 'Mandatory skill conformity needs review evidence.' };
@@ -74,6 +79,9 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   }
   if (runRecord.repo === 'frontend' && (runRecord.frontendBusinessRules?.review?.status !== 'go' || !runRecord.frontendBusinessRules.review.evidence?.trim())) {
     return { step: 'review', role: 'reviewer', reason: 'Backend ownership of all business rules needs independent reviewer evidence; lexical success is not semantic proof.' };
+  }
+  if (['backend', 'frontend'].includes(runRecord.repo) && (runRecord.observability?.review?.status !== 'go' || !runRecord.observability.review.evidence?.trim())) {
+    return { step: 'review', role: 'reviewer', reason: 'Observability needs independent runtime and privacy verification evidence; the lexical gate is not proof.' };
   }
   if (runRecord.conventionalCommit?.authorized && (runRecord.conventionalCommit.status !== 'go' || !runRecord.conventionalCommit.evidence?.trim())) {
     return { step: 'gates', role: 'lead', reason: 'Authorized commit needs Conventional Commits message-gate evidence.' };

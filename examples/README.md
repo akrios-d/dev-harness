@@ -12,6 +12,78 @@ Business rules always belong in the backend in both variants. Frontend viewmodel
 
 Both backends use `src/main/resources/application.yaml` (`server.port: 8089`). Configuration and profiles/tests must use `.yaml`, never `application*.properties`/`.yml`. Java gates include `spring-config-yaml`; record passing execution under `springConfigYaml` before backend review/delivery.
 
+## OBSERVABILITY (mandatory in both samples)
+
+Backends include Boot 4 Actuator, Micrometer + OpenTelemetry/OTLP, structured JSON
+logs with traceId/spanId/correlationId, and `example.lookups` business counters
+tagged only by module/outcome. The use case stays framework-free. Management is
+loopback-only on port 8090 (override `MANAGEMENT_PORT`); application port remains
+8089. Health probes, info and metrics are exposed, not env/configprops/heapdump.
+Do not publish this management port through an unrestricted proxy.
+
+Angular registers a same-origin `/examples/` correlation/W3C traceparent
+interceptor, centralized ErrorHandler/HTTP failure reporting, and CLS/INP/LCP
+web-vitals. The console sink logs fixed error events and numeric vital name/value
+only; no raw errors, URLs, element attribution or personal data. Request context
+is generated per API call (existing traceparent is retained); this sample does
+not export browser spans. New sample contexts request sampling (`01`); choose an
+approved sampling policy for production.
+
+Omission is the sample's privacy policy: no bodies, credentials, PII or complete
+NIF in application logs/metric labels. Incoming correlation IDs must be UUIDs;
+invalid values are replaced, and MDC is restored/cleared even on failure. If a
+real feature needs a personal identifier in logs, obtain approval and mask it
+**before** logging, e.g. NIF `******123`. Never log the full value.
+
+Provide a local/trusted OTLP collector at `http://localhost:4318` for traces
+(`/v1/traces`). Set `OTEL_METRICS_EXPORT_ENABLED=true` to export metrics too
+(`/v1/metrics`); metrics remain available through Actuator with export off.
+Override `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` per environment. Without a collector,
+sampled traces will report export failures; do not treat these as healthy
+production configuration. Secure collectors, retention and async propagation
+need deployment-specific verification; never send telemetry to an unapproved
+external service.
+
+With one backend running (do not run both on the same ports):
+
+```bash
+curl -fsS http://127.0.0.1:8090/actuator/health/readiness
+curl -fsS http://127.0.0.1:8090/actuator/health/liveness
+curl -fsS http://127.0.0.1:8090/actuator/info
+curl -fsS -H 'traceparent: 00-0123456789abcdef0123456789abcdef-0123456789abcdef-01' \
+  -H 'X-Correlation-ID: d1daae8b-8065-411c-bcc5-aed446db886c' http://localhost:8089/examples/1
+curl -fsS http://127.0.0.1:8090/actuator/metrics/example.lookups
+```
+
+Check the fixed `http_request_completed` JSON event has that traceId,
+a backend spanId and the correlationId; inspect collector delivery as well.
+`./mvnw verify` covers probes/management separation, propagation, module metrics,
+privacy-safe logs and failure-path MDC cleanup. Angular tests cover API-only
+headers, retained context, sanitized HTTP/global errors and basic vital payloads.
+These are focused examples, not proof of all application privacy/security.
+
+Both runners include `observability`; standalone:
+`node <harness>/gates/observability.mjs --stack java|angular`.
+Before review, fill the standard run-record and pass `--record <file>`:
+
+```json
+"observability": {
+  "status": "pending",
+  "evidence": "",
+  "signals": "",
+  "privacy": "",
+  "review": { "status": "pending", "evidence": "" }
+}
+```
+
+Set status to `go` only after execution; evidence references actual commands/logs,
+signals references runtime checks (including trace/log/metric continuity), privacy
+references payload inspection. A distinct reviewer fills `.review` before
+delivery. Missing/failing evidence blocks the driver; no record means evidence
+pending, not approval-ready. The **lexical heuristic** cannot prove runtime
+wiring/export, log redaction or management security; see POLICY for blind spots.
+
 | Folder | What it is |
 | --- | --- |
 | `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |

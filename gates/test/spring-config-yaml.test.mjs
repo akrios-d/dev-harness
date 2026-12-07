@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -60,9 +60,9 @@ test('evidence rejects missing/failing/pending/not-applicable statuses and missi
 
 test('CLI and Java runner fail forbidden files or missing evidence in both contract modes', (t) => {
   const root = project(t, {
-    'src/main/resources/application.yaml': 'server:\n  port: 8089\n',
+    'src/main/resources/application.yaml': readFileSync(join(harness, 'examples/two-repo/backend/src/main/resources/application.yaml'), 'utf8'),
     'openapi/example.yaml': 'openapi: 3.0.3',
-    'pom.xml': '<artifactId>openapi-generator-maven-plugin</artifactId>',
+    'pom.xml': readFileSync(join(harness, 'examples/two-repo/backend/pom.xml'), 'utf8'),
     'mvnw': '#!/bin/sh\nexit 0\n',
   });
   chmodSync(join(root, 'mvnw'), 0o755);
@@ -75,6 +75,7 @@ test('CLI and Java runner fail forbidden files or missing evidence in both contr
     securityReview: { mode: 'diff', scope: 'configuration change', stack: 'Java', report: 'report reference', verdict: 'APPROVE',
       counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: [], notChecked: [] },
     springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
+    observability: { status: 'go', evidence: 'observability: PASS log', signals: 'runtime checks log', privacy: 'payload inspection log' },
   };
   const run = (mode) => spawnSync(process.execPath, [join(harness, 'gates/run.mjs'),
     '--stack', 'java', '--contracts-mode', mode, '--record', 'run.json'], { cwd: root, encoding: 'utf8' });
@@ -83,6 +84,10 @@ test('CLI and Java runner fail forbidden files or missing evidence in both contr
     const result = run(mode);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PASS spring-config-yaml-evidence/);
+    writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, observability: undefined }));
+    const missingObservability = run(mode);
+    assert.equal(missingObservability.status, 1);
+    assert.match(missingObservability.stdout, /FAIL observability-evidence/);
     writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, springConfigYaml: undefined }));
     const missing = run(mode);
     assert.equal(missing.status, 1, missing.stdout + missing.stderr);

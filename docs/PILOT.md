@@ -10,6 +10,7 @@
 6. Frontend: link generated `@team/contracts` from backend `target/generated-clients/typescript`; use the spec-generated mock until the backend is ready. Alternative: pin the published npm package.
 7. Run `node .harness/gates.mjs` in each project; for AC traceability add `--us <path>` via `node <harness>/gates/run.mjs --stack java --us <US.md>`.
 8. With Copilot: `copilot --agent=lead` (agents in `.github/agents`). With Devin: paste `.harness/devin-start-prompt.md`.
+9. Verify mandatory OBSERVABILITY: private Actuator health/readiness/liveness/info/metrics, frontend -> backend W3C traceparent, JSON traceId/spanId/correlationId, per-module business metrics, OTLP collector delivery, Angular ErrorHandler/HTTP failures and CLS/INP/LCP. Inspect telemetry for PII/secrets/full NIF (omit/mask before logging); record observability execution/runtime/privacy evidence and independent reviewer verification. The lexical gate is not runtime/privacy proof.
 
 ## Validate during the pilot
 - Jackson 3 serialization with richer schemas (the sample works).

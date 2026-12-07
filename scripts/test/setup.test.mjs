@@ -34,6 +34,8 @@ test('both adapters and layouts mandate backend business ownership and Angular e
         assert.match(prompt, /Business rules ALWAYS belong in the backend/);
         assert.match(prompt, /human-approved OpenAPI contract/);
         assert.match(prompt, /gates.mjs --record/);
+        assert.match(prompt, /OBSERVABILITY is mandatory/);
+        assert.match(prompt, /observability status\/evidence\/signals\/privacy/);
         if (stack === 'angular') {
           assert.match(prompt, /frontend-business-rules/);
           assert.match(prompt, /independent \.review ownership evidence/);

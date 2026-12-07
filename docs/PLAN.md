@@ -7,6 +7,7 @@
 - Backend Maven generates Java DTOs and the TS client into `target/`. Alternative: a third `contracts` repo owns the model and its CI publishes versioned Maven/npm artifacts and Prism mocks (`--contracts repo` on both stacks).
 - Design System: later, from the client. Visual gates out of v1; accessibility lint and UI rules apply now.
 - i18n (Transloco) from day one; auth, if needed, is a backend BFF with a session cookie.
+- OBSERVABILITY is mandatory: Boot 4 Actuator + Micrometer/OTel, W3C propagation, private management endpoints, privacy-safe JSON correlation logs, per-module business metrics, Angular interceptor/ErrorHandler/web-vitals; lexical gate + driver evidence, with runtime/privacy review beyond the heuristic.
 - Jira: manual level 1 in v1; native Devin or scripted sync to be evaluated.
 
 ## Phases

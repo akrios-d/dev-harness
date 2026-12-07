@@ -19,6 +19,7 @@
 - Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
 - Socket Pattern (Java boundaries): module -> root inbound port/use case/internal outbound ports/adapters; framework-free domain; gate evidence:
 - Spring configuration (Java): application.yaml / application-<profile>.yaml only; spring-config-yaml command, passing status/log and reviewer verification (`springConfigYaml`):
+- OBSERVABILITY (both stacks): observability gate command/status/log; live health/readiness/liveness/info/metrics, OTLP export and frontend -> backend traceparent continuity; JSON traceId/spanId/correlationId with MDC cleanup; per-module bounded business metrics; frontend ErrorHandler/HTTP failure and CLS/INP/LCP evidence; privacy checks (no PII/secrets/full NIF; masking/omission before logging); private management access; unverified environments/async paths; distinct `observability.review` evidence (heuristic success is not runtime/privacy proof):
 - Conventional Commit (only if authorized): proposed message, format-gate evidence, one concern; otherwise pending/not-applicable with reason:
 - Reviewer conformity verdict / evidence:
 - Human approval (pending until actually granted):

@@ -7,6 +7,18 @@ Socket Pattern is mandatory on both stacks: Java root `IExamples`, pure use case
 
 Business rules always remain in the backend, not Angular viewmodels/services/templates. Business data/constraints/defaults/validation decisions come through the approved OpenAPI contract. Angular gates include `frontend-business-rules`; record passing execution evidence and the approved contract under `frontendBusinessRules` with `--record <run-record.json>` before review, plus independent `.review` ownership evidence before delivery. The heuristic is not semantic proof; Java security review and human approvals are unchanged.
 
+OBSERVABILITY is mandatory: Boot 4 Actuator health/readiness/liveness/info/metrics,
+Micrometer + OpenTelemetry/OTLP, JSON traceId/spanId/correlationId logs and bounded
+per-module business metrics; Angular API correlation/traceparent interceptor,
+centralized ErrorHandler and CLS/INP/LCP. No PII/secrets/full NIF in logs (omit,
+or mask before logging where explicitly approved). Configuration is in
+application.yaml; management is loopback-only on 8090, application remains 8089.
+See [shared observability setup, smoke checks and limits](../README.md#observability-mandatory-in-both-samples)
+for collector configuration, sample privacy behavior and production duties.
+Record `observability` status/evidence/signals/privacy before review and
+independent `.review` evidence before delivery; missing/failing evidence blocks
+the driver. The lexical gate is not proof of live propagation/export or privacy.
+
 | Folder | What it is |
 | --- | --- |
 | `backend/openapi/` | Hand-written OpenAPI, one file per Modulith module. |
@@ -22,6 +34,9 @@ Business rules always remain in the backend, not Angular viewmodels/services/tem
 cd backend && ./mvnw -B verify            # Java-only: ./mvnw -B verify -Dcontracts.ts.skip=true
 # Frontend: generate through the backend Maven build, link, test
 cd ../frontend && npm run generate:contracts && npm install && npm test -- --watch=false
+# Full gates, sequentially (frontend generation also runs backend Maven):
+(cd ../backend && node ../../../gates/run.mjs --stack java --us docs/functional/US-EXAMPLE.md)
+node ../../../gates/run.mjs --stack angular --us ../backend/docs/functional/US-EXAMPLE.md
 
 # Harness (run from each repo; link once with --contracts backend)
 node ../../../scripts/setup.mjs ../backend --stack java --contracts backend
