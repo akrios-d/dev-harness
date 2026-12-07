@@ -115,6 +115,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
     counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: ['Injection'], notChecked: [], ...o });
   const rec = (securityReview) => ({
     repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview,
+    springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
       review: { status: 'go', evidence: 'reviewed' } },
     socketPattern: { status: 'go', evidence: 'gate log' },
@@ -162,6 +163,40 @@ test('frontend runs in both layouts require passing business-rule evidence befor
     record.gates.dod = 'go';
     assert.equal(next().step, 'delivery');
     record.frontendBusinessRules.status = 'no-go';
+    assert.equal(next().step, 'gates');
+  }
+});
+
+test('backend review/delivery require passing YAML configuration evidence in either layout', () => {
+  for (const contractsMode of ['repo', 'backend']) {
+    const record = {
+      repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' },
+      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
+      codingGuidelines: { assumptions: [], successCriteria: ['YAML configuration'], scopeReview: 'configuration only', unverified: [],
+        review: { status: 'go', evidence: 'reviewed' } },
+      socketPattern: { status: 'go', evidence: 'gate log' },
+      checks: [{ command: './mvnw verify', status: 'go', evidence: 'log' }],
+      acCoverage: { 'AC-01': { tests: ['configuration test'], status: 'go' } },
+      securityReview: { mode: 'diff', scope: 'configuration change', stack: 'Java', report: 'report ref', verdict: 'APPROVE',
+        counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: [], notChecked: [],
+        review: { status: 'go', evidence: 'report reviewed' } },
+    };
+    const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+    assert.match(next().reason, /spring-config-yaml/);
+    for (const entry of [{ status: 'pending', evidence: 'log' }, { status: 'no-go', evidence: 'properties found' },
+      { status: 'not-applicable', evidence: 'no config' }, { status: 'go', evidence: '' }]) {
+      record.springConfigYaml = entry;
+      assert.equal(next().step, 'gates');
+    }
+    record.springConfigYaml = { status: 'go', evidence: 'spring-config-yaml: PASS, log' };
+    record.reviewer = null;
+    assert.equal(next().step, 'review');
+    record.reviewer = 'distinct-context';
+    record.gates.dod = 'pending';
+    assert.equal(next().step, 'approval');
+    record.gates.dod = 'go';
+    assert.equal(next().step, 'delivery');
+    record.springConfigYaml.status = 'no-go';
     assert.equal(next().step, 'gates');
   }
 });

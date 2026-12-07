@@ -11,6 +11,7 @@ import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
+import { checkSpringConfigYaml, checkSpringConfigYamlEvidence } from './spring-config-yaml.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
@@ -52,6 +53,7 @@ if (mode === 'backend') {
 }
 
 if (stack === 'java') {
+  results.push(checkSpringConfigYaml(root));
   cmd('mvn verify', './mvnw', ['-B', 'verify']);
   results.push(checkNoCommittedGeneratedJava(root));
   results.push(checkJavaSocketPattern(root));
@@ -80,6 +82,8 @@ else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.
 if (stack === 'java') {
   if (recordIdx >= 0) results.push(checkSecurityReview(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
   else console.log('PENDING security-review-evidence: pass --record <run-record.json> before Ready for Review');
+  if (recordIdx >= 0) results.push(checkSpringConfigYamlEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
+  else console.log('PENDING spring-config-yaml-evidence: pass --record <run-record.json> before Ready for Review');
 }
 if (stack === 'angular') {
   if (recordIdx >= 0) results.push(checkFrontendBusinessRulesEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));

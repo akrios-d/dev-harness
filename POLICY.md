@@ -12,6 +12,7 @@
 
 ## Stack (pinned)
 - Backend: Java 21, Spring Boot 4.0.x, Maven (wrapper), Spring Modulith. Modular monolith by default. The build is Maven only: no Gradle files or Gradle commands in any repository.
+- Java/Spring configuration ALWAYS uses `application.yaml`; profiles use `application-<profile>.yaml`, including test resources. Never `application.properties`, `application-*.properties` or `.yml`. Gate `spring-config-yaml` rejects `application*.properties`/`application*.yml` anywhere under `src/main/resources` or `src/test/resources` (including modules/nested resource directories). It checks filenames, not YAML syntax, runtime imports or configuration semantics; the reviewer verifies these.
 - Frontend: Angular 21 (pin the exact 21.x version in the project), generated TS client only.
 - Design System: provided by the client later. Until then, neutral components, no brand tokens.
 
@@ -56,6 +57,7 @@
 - **DoD**: review done by an executor distinct from the author, mandatory skill conformity reviewed with evidence, human approval. If delivery includes an authorized commit, its message must pass the Conventional Commits format gate; no message yet means pending, not automatic permission.
 - Deterministic coding-guidelines gate checks only the evidence record's required fields and reported statuses. Review verifies real execution, simplicity, scope relevance, assumptions, all ACs and manual checks; humans approve remaining uncertainty. Scripts cannot prove behavioral conformity.
 - Frontend delivery additionally requires `frontendBusinessRules.review` (`status: go`, evidence): the distinct reviewer verifies actual gate execution and backend ownership beyond the heuristic. A green lexical check or filled record is neither semantic verification nor human model/DoD approval.
+- Java backend review/delivery also requires `springConfigYaml` (`status: go`, command/log in `evidence`). Missing/failing/pending/not-applicable evidence blocks the driver even with green readiness/DoD flags. The normal runner executes the filename gate and validates evidence with `--record`; without a record it reports evidence pending, not approval-ready. No configuration file is required for a module that has no configuration.
 
 ## Boundaries
 - Deterministic (CI/scripts) vs AI-assisted vs human are kept separate. An instruction is not a check.

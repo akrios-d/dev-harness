@@ -29,6 +29,7 @@
     "review": { "status": "pending", "evidence": "" }
   },
   "socketPattern": { "status": "pending", "screens": [], "modules": [], "notApplicable": [], "evidence": "" },
+  "springConfigYaml": { "status": "pending", "evidence": "" },
   "frontendBusinessRules": {
     "status": "pending",
     "evidence": "",

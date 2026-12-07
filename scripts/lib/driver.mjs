@@ -2,6 +2,7 @@
 import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
 import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
+import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mjs';
 
 const field = (text, name) => {
   const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
@@ -53,6 +54,8 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
     return { step: 'gates', role: 'lead', reason: 'Mandatory Socket Pattern gate evidence is pending.' };
   }
   if (runRecord.repo === 'backend') {
+    const config = checkSpringConfigYamlEvidence(runRecord);
+    if (!config.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory spring-config-yaml evidence is incomplete or failing.', blockers: config.findings };
     const security = checkSecurityReview(runRecord);
     if (!security.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory backend-security-review evidence is incomplete or its verdict blocks review.', blockers: security.findings };
   }

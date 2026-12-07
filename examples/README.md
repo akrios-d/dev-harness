@@ -6,6 +6,8 @@ Both variants implement mandatory Socket Pattern: Angular sibling contracts + co
 
 Business rules always belong in the backend in both variants. Frontend viewmodels only handle UI state; business data/constraints/defaults/validation decisions come through the approved OpenAPI contract. Angular gates include the numeric `frontend-business-rules` heuristic. Before review, pass `--record <run-record.json>` with `frontendBusinessRules` status/evidence/contract; before delivery, a distinct reviewer records `.review` verification beyond the heuristic. Java security review and human approvals remain mandatory.
 
+Both backends use `src/main/resources/application.yaml` (`server.port: 8089`). Configuration and profiles/tests must use `.yaml`, never `application*.properties`/`.yml`. Java gates include `spring-config-yaml`; record passing execution under `springConfigYaml` before backend review/delivery.
+
 | Folder | What it is |
 | --- | --- |
 | `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |

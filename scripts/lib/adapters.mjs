@@ -30,6 +30,7 @@ export function copilotAgents(harness, stack, mode = 'repo') {
       (stack === 'angular' ? `Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.\n` : '') +
       (stack === 'java' ? `Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record; BLOCK MERGE/FIX BEFORE MERGE verdicts stop review.\n` : '') +
       (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
+      (stack === 'java' ? `Spring configuration ALWAYS uses application.yaml and application-<profile>.yaml, never application*.properties or .yml. Run spring-config-yaml and record passing springConfigYaml status/evidence before review/delivery.\n` : '') +
       `Run \`node .harness/gates.mjs --record <run-record.json>\` before review. Do not commit, push or merge.\n`;
   }
   return files;
@@ -47,6 +48,7 @@ export function devinPrompt(harness, stack, mode = 'repo') {
     ...(stack === 'angular' ? ['Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.'] : []),
     ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
     ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
+    ...(stack === 'java' ? ['Spring configuration ALWAYS uses application.yaml and application-<profile>.yaml, never application*.properties or .yml. Run spring-config-yaml and record passing springConfigYaml status/evidence before review/delivery.'] : []),
     `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
     ...(backend
       ? ['Contract mode: backend-owned. OpenAPI lives in <backend-repo>/openapi; Maven (`./mvnw generate-sources`) generates the Java DTOs and the @team/contracts TypeScript package (needs node/npm; -Dcontracts.ts.skip=true skips it). Never edit generated code.']

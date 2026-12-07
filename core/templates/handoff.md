@@ -18,6 +18,7 @@
 - Backend-owned business rules (frontend): frontend-business-rules command, status and log; approved OpenAPI reference for business data/constraints/defaults/validation decisions; distinct reviewer evidence tracing all rules to backend ownership, including heuristic blind spots (`frontendBusinessRules` and `.review`; no not-applicable bypass; human approvals still required):
 - Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
 - Socket Pattern (Java boundaries): module -> root inbound port/use case/internal outbound ports/adapters; framework-free domain; gate evidence:
+- Spring configuration (Java): application.yaml / application-<profile>.yaml only; spring-config-yaml command, passing status/log and reviewer verification (`springConfigYaml`):
 - Conventional Commit (only if authorized): proposed message, format-gate evidence, one concern; otherwise pending/not-applicable with reason:
 - Reviewer conformity verdict / evidence:
 - Human approval (pending until actually granted):

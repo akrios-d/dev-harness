@@ -11,6 +11,8 @@ consume what `contracts` publishes. `contracts` can be a separate repo (default)
 
 **Backend-only business rules (mandatory):** all business formulas, constants, limits, defaults and business-rule validations live in the backend. Angular only presents/formats data, collects input and calls the generated client. Business data, constraints, defaults and validation decisions must arrive through the backend's human-approved OpenAPI contract in **both** layouts. Missing contract data reopens the model step, never a frontend fallback. Socket viewmodels own UI state, not business rules.
 
+**Spring configuration (mandatory):** ALWAYS `application.yaml`, with `application-<profile>.yaml` for profiles/tests; never `application*.properties` or `.yml`. Java gates include `spring-config-yaml`, a dependency-free filename check under `src/main/resources` and `src/test/resources` (including modules/nested folders). Run it directly with `node <harness>/gates/spring-config-yaml.mjs` from the backend root. Record `springConfigYaml` (`status: go`, command/log in `evidence`) before backend review/delivery; missing/failing evidence blocks the driver. YAML syntax, imports and runtime behavior remain build/test/reviewer duties. Both examples retain port 8089 in YAML.
+
 ## Repositories
 
 | Repo | Purpose |

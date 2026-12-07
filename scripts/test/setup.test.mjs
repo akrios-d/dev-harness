@@ -34,6 +34,10 @@ test('both adapters and layouts mandate backend business ownership and Angular e
         if (stack === 'angular') {
           assert.match(prompt, /frontend-business-rules/);
           assert.match(prompt, /independent \.review ownership evidence/);
+        } else {
+          assert.match(prompt, /ALWAYS uses application.yaml and application-<profile>.yaml/);
+          assert.match(prompt, /spring-config-yaml/);
+          assert.match(prompt, /springConfigYaml status\/evidence/);
         }
       }
     }

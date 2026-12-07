@@ -30,5 +30,6 @@ node ../../../scripts/next.mjs US-EXAMPLE --contracts ../backend/docs
 
 ## Notes
 - Node/npm are required for the TypeScript package. `mvn clean` removes it; run `npm run generate:contracts && npm install` in the frontend again (the gate says so).
+- Spring configuration uses `src/main/resources/application.yaml`, preserving port 8089; profiles/tests use `application-<profile>.yaml`, never `application*.properties`/`.yml`. Run `spring-config-yaml` and record passing `springConfigYaml` evidence before backend review/delivery.
 - Spec changes are approved by a human first, then `./mvnw generate-sources`. Breaking-change and lint checks run in `backend/.github/workflows/ci.yml`.
 - Generated code is never committed (`target/`), and the `no-generated-in-src` gate enforces it for Java.

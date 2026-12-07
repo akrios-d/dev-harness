@@ -6,6 +6,7 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
 # Java Modulith backend
 
 - Java 21, Boot 4.0.x, Maven wrapper (`./mvnw`). Pin plugin versions; confirm they support Java 21.
+- Spring configuration ALWAYS uses `application.yaml`, profiles/tests `application-<profile>.yaml`; never `application*.properties` or `.yml`. `spring-config-yaml` checks names recursively in `src/main/resources` and `src/test/resources`, including modules, not YAML syntax or runtime imports/behavior. Record `springConfigYaml` (`status: go`, command/log in `evidence`); missing/failing evidence blocks backend review/delivery. Verify preserved values, profile activation and imports through Maven tests and independent review. Modules without configuration need no empty file.
 - Add a test: `ApplicationModules.of(Application.class).verify()`; document with `Documenter`.
 - Inter-module calls through the module's public API or events (`@ApplicationModuleListener`); keep the event publication registry enabled.
 - Boot 4 notes: Jackson 3 (`tools.jackson`), `@MockitoBean`, modular starters.
