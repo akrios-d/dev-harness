@@ -7,6 +7,8 @@ description: "Apply this skill whenever designing or implementing screens using 
 
 In this harness Socket Pattern is mandatory for Angular screens and Java business boundaries. Angular gate conventions are in `stacks/angular/README.md`; Java rules are in this skill's `README-backend.md` and `stacks/java/skills/java-modulith-backend.md`. Only these boundaries require ports; do not impose interfaces on every entity/helper.
 
+Business rules always belong in the backend. Frontend ModelView/services own UI state and generated-client calls, not formulas, business constants, limits, defaults or business-rule validations. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout. Derivations below mean UI presentation only; permissions/eligibility are backend decisions, never inferred from frontend roles.
+
 A UI architecture where every boundary between layers is defined by an explicit interface contract before any implementation is written. The interface is the **socket** — it defines the shape. The implementation is the **plug** — it must conform to the shape.
 
 Coined as "Socket Pattern" for its USB analogy: any plug that fits the socket works, regardless of what's inside.
@@ -64,7 +66,7 @@ export interface IOrderView {
   readonly loading: Signal<boolean>;
   readonly saving: Signal<boolean>;
   readonly isEmpty: Signal<boolean>;    // derived state — still Signal<boolean>
-  readonly canCreate: Signal<boolean>;  // derived from role/auth
+  readonly canCreate: Signal<boolean>;  // backend-supplied decision
 }
 
 export interface IOrderController {
@@ -89,7 +91,7 @@ export class OrderViewModel implements IOrderModel, IOrderView {
   readonly loading = signal(false);
   readonly saving  = signal(false);
   readonly isEmpty  = computed(() => this.orders().length === 0 && !this.loading());
-  readonly canCreate = computed(() => this.auth.role() === 'admin');
+  readonly canCreate = computed(() => this.capabilities().canCreate);
 
   load(): void {
     this.loading.set(true);
@@ -165,15 +167,15 @@ Write `*.contracts.ts` before any implementation. The interface is the design de
 The ViewController must NOT inject the ModelView directly by class if you want full substitutability. Inject by class for pragmatism, but only call what IView declares.
 
 ### No logic in templates
-Every conditional, filter, or derived value is a `computed()` in the ModelView, declared in IView. The template only reads signals and calls controller methods.
+Every UI conditional, filter, or presentation derivation is a `computed()` in the ModelView, declared in IView. Business decisions remain in the backend; the template only reads signals and calls controller methods.
 
 ```ts
 // ✗ Wrong — logic in template
 @if (orders().length > 0 && !loading() && user().role === 'admin')
 
-// ✓ Correct — logic in ModelView, exposed via IOrderView
+// ✓ Correct — UI state plus a backend decision, exposed via IOrderView
 readonly showList = computed(
-  () => this.orders().length > 0 && !this.loading() && this.isAdmin()
+  () => this.orders().length > 0 && !this.loading() && this.capabilities().canViewOrders
 );
 ```
 
@@ -197,7 +199,7 @@ function useOrderViewModel(): IOrderView & Pick<IOrderController, 'load'> {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
   const isEmpty = orders.length === 0 && !loading;
-  const canCreate = useAuth().role === 'admin';
+  const canCreate = capabilities.canCreate; // backend-supplied decision
 
   const load = useCallback(async () => {
     setLoading(true);

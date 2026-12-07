@@ -23,6 +23,23 @@ test('adapters mention the backend-owned contract only in backend mode', () => {
   assert.match(devinPrompt('/h', 'angular'), /Pin to the contract version/);
 });
 
+test('both adapters and layouts mandate backend business ownership and Angular evidence/reviewer duties', () => {
+  for (const mode of ['repo', 'backend']) {
+    for (const stack of ['java', 'angular']) {
+      const prompts = [devinPrompt('/h', stack, mode), ...Object.values(copilotAgents('/h', stack, mode))];
+      for (const prompt of prompts) {
+        assert.match(prompt, /Business rules ALWAYS belong in the backend/);
+        assert.match(prompt, /human-approved OpenAPI contract/);
+        assert.match(prompt, /gates.mjs --record/);
+        if (stack === 'angular') {
+          assert.match(prompt, /frontend-business-rules/);
+          assert.match(prompt, /independent \.review ownership evidence/);
+        }
+      }
+    }
+  }
+});
+
 test('contracts-ts generator names modules from OpenAPI files and builds the index', () => {
   assert.deepEqual(moduleNames(['b.yaml', 'a.yml', 'notes.md']), ['a', 'b']);
   assert.equal(buildIndex(['orders', 'my-mod']), "export * as orders from './orders';\nexport * as my_mod from './my-mod';\n");

@@ -7,8 +7,10 @@ Repo: `frontend` (Angular 21, pinned).
 - Mandatory for every screen: `skills/socket-pattern/SKILL.md`. Define sibling contracts first, viewmodel implements Model + View, component implements View + Controller. See `stacks/angular/README.md`; shared components/application shell are not screens.
 
 - Use only the generated TypeScript client at the pinned contract version. No hand-written DTOs. Backend-owned contract mode: `npm run generate:contracts` then `npm install` (the package is built by the backend Maven build).
+- Business rules ALWAYS belong in the backend, in both contract layouts. Never own formulas, business constants, limits, business defaults or business-rule validations in viewmodels, services, pages, templates or helpers. Only present/format data, collect input and call the generated client; get business data, constraints, defaults and validation decisions through the backend's approved OpenAPI contract. Missing data reopens the model step for human approval and regeneration, not a local fallback.
+- Socket viewmodels own UI state (loading/error/presentation), not business rules. Bind backend-supplied metadata and display backend validation decisions; never reimplement the policy behind them.
 - Until the backend is ready, use the generated mock (Prism/MSW) from the same spec.
 - Neutral components; no brand tokens until the Design System arrives (`stacks/angular/design-system/`).
 - Follow `angular-ui-rules` (accessibility lint preset + design checklist).
-- Tests carry `US-xxx/AC-yy`. Gates: build, lint, test, no-handwritten-dtos, i18n-parity, socket-pattern; pass `--record <run-record.json>` for coding-guidelines evidence before review.
+- Tests carry `US-xxx/AC-yy`. Gates: build, lint, test, no-handwritten-dtos, i18n-parity, socket-pattern, frontend-business-rules; pass `--record <run-record.json>` for coding-guidelines and frontend-business-rules evidence before review. Record `frontendBusinessRules` with `status: go`, execution `evidence`, approved OpenAPI `contract` reference; missing/failing evidence blocks review/delivery. The lexical gate is not proof: a distinct reviewer must record `frontendBusinessRules.review` (`status: go`, evidence of backend ownership including undetected rules) before delivery. Human approvals remain mandatory.
 - Skills: `stacks/angular/skills/` and the socket-pattern skill.

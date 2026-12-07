@@ -15,7 +15,7 @@ Enforced by lint (`angular-eslint` `templateAccessibility` preset, enabled by de
 Reviewed by the reviewer (not scriptable yet):
 - Visible focus state on every interactive element; never remove outlines without a replacement.
 - Use spacing, colour, type and radius only from tokens/CSS variables; no magic numbers or hex colours in components.
-- Forms: show validation on blur or submit, preserve input on error, disable submit only while in flight.
+- Forms: present backend validation decisions on blur or submit and bind backend-approved constraints/defaults; never invent or duplicate business validation rules. Preserve input on error, disable submit only while in flight.
 - Loading, empty and error states exist for every data view.
 - Responsive from 320px; touch targets at least 44px; respect `prefers-reduced-motion`.
 - All text through i18n; layouts tolerate longer translations.

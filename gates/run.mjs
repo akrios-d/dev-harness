@@ -10,6 +10,7 @@ import { checkSocketPattern } from './socket-pattern.mjs';
 import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
+import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
@@ -65,6 +66,7 @@ if (stack === 'java') {
   results.push(checkNoHandwrittenDtos(root));
   results.push(checkI18nParity(root));
   results.push(checkSocketPattern(root));
+  results.push(checkFrontendBusinessRules(root));
 } else {
   console.error('usage: run.mjs --stack java|angular [--contracts-mode repo|backend] [--us <file>]');
   process.exit(2);
@@ -78,6 +80,10 @@ else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.
 if (stack === 'java') {
   if (recordIdx >= 0) results.push(checkSecurityReview(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
   else console.log('PENDING security-review-evidence: pass --record <run-record.json> before Ready for Review');
+}
+if (stack === 'angular') {
+  if (recordIdx >= 0) results.push(checkFrontendBusinessRulesEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
+  else console.log('PENDING frontend-business-rules-evidence: pass --record <run-record.json> before Ready for Review');
 }
 const messageIdx = args.indexOf('--message-file');
 if (messageIdx >= 0) results.push(checkConventionalCommit(readFileSync(args[messageIdx + 1], 'utf8')));

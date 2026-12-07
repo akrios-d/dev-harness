@@ -9,6 +9,8 @@ consume what `contracts` publishes. `contracts` can be a separate repo (default)
 
 **Mandatory skills:** coding-guidelines for all implementation, Socket Pattern for Angular screens and Java business boundaries, conventional-commit when a commit is explicitly authorized. backend-security-review for Java backend review. Setup installs the three common skills into `.github/skills/` of both stacks, plus backend-security-review for Java. Other skills are not newly mandatory. No automatic commits, pushes or approvals.
 
+**Backend-only business rules (mandatory):** all business formulas, constants, limits, defaults and business-rule validations live in the backend. Angular only presents/formats data, collects input and calls the generated client. Business data, constraints, defaults and validation decisions must arrive through the backend's human-approved OpenAPI contract in **both** layouts. Missing contract data reopens the model step, never a frontend fallback. Socket viewmodels own UI state, not business rules.
+
 ## Repositories
 
 | Repo | Purpose |
@@ -69,6 +71,8 @@ node <harness>/gates/conventional-commit.mjs <message-file>  # format check only
 ```
 
 Socket Pattern gates run on both stacks; the coding-guidelines evidence gate runs with `--record` (otherwise explicitly pending). The security-review evidence gate (`gates/security-review.mjs`, Java) also runs with `--record` and the driver will not advance a backend run to review/delivery without it. These checks establish minimum structure/evidence, not semantic correctness or human approval. See `stacks/angular/README.md`, `stacks/java/skills/java-modulith-backend.md` and `POLICY.md` for conventions and review duties.
+
+Angular also runs `gates/frontend-business-rules.mjs`: a dependency-free lexical heuristic for numeric business constants/defaults, formulas, thresholds and literal validation constraints in frontend source/templates. It avoids common UI/formatting patterns; it is **not semantic proof**. See [covered patterns and limitations](stacks/angular/README.md#backend-owned-business-rules-mandatory). Record `frontendBusinessRules.status: go`, command/log evidence in `evidence`, and the approved OpenAPI reference in `contract`; missing/failing evidence cannot advance the frontend driver to review/delivery, even with green readiness/DoD flags. Before delivery a distinct reviewer records `frontendBusinessRules.review` (`status: go`, evidence), tracing business ownership including rules the gate misses. Neither record substitutes for human model/DoD approval. Re-run setup for existing projects to refresh generated adapter instructions.
 
 For backend-owned new/changed contracts, the driver stays at the model step until the run-record records actual human `modelApproval` (`status`, `approvedBy`, `evidence`). It detects this mode from setup or `<backend>/docs`; `--contracts-mode backend|repo` overrides detection. A spec version does not approve the model.
 

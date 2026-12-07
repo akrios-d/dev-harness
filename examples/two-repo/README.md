@@ -4,6 +4,8 @@ Same `US-EXAMPLE` flow as `../`, without a contracts repo. Contract-first: `back
 
 Socket Pattern is mandatory on both stacks: Java root `IExamples`, pure use case and internal repository port/adapter; Angular contracts, component-scoped viewmodel and delegating page. Coding-guidelines/authorized Conventional Commits evidence follows the same policy as the three-repo variant.
 
+Business rules always remain in the backend, not Angular viewmodels/services/templates. Business data/constraints/defaults/validation decisions come through the approved OpenAPI contract. Angular gates include `frontend-business-rules`; record passing execution evidence and the approved contract under `frontendBusinessRules` with `--record <run-record.json>` before review, plus independent `.review` ownership evidence before delivery. The heuristic is not semantic proof; Java security review and human approvals are unchanged.
+
 | Folder | What it is |
 | --- | --- |
 | `backend/openapi/` | Hand-written OpenAPI, one file per Modulith module. |

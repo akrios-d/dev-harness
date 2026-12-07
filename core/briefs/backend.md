@@ -8,6 +8,7 @@ Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 - Mandatory Socket Pattern: `skills/socket-pattern/README-backend.md`; module-root inbound I* API, pure use case implementing it, internal outbound I* ports and adapters. Controllers depend on ports; infrastructure wires the use case. Gate: `socket-pattern-java`.
 
 - Work inside the module named by the US. Expose a public API only at the module root; internals stay in sub-packages.
+- ALWAYS own business rules in the backend: all formulas, business constants, limits, business defaults and business-rule validations. Expose business data, constraints, defaults and validation decisions through the human-approved OpenAPI contract (separate repo or backend-owned layout). Keep enforcement authoritative in the domain/use case; the frontend only presents/formats, collects input and calls the generated client. Missing metadata requires an approved model change and regeneration, never frontend duplication or invented defaults.
 - Use the generated DTOs (pinned contracts artifact, or Maven-generated from `openapi/` in backend-owned mode). Never redefine or edit them; map them to the domain in `web`.
 - Organise by business module with the root as public API; see `stacks/java/skills/java-modulith-backend.md`.
 - Backend-owned contract mode: you may edit `openapi/*.yaml` only as the approved model (Analyst step, human approval first); then run `./mvnw generate-sources`.

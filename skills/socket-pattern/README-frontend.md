@@ -1,5 +1,7 @@
 # Socket Pattern — Frontend (UI)
 
+Harness rule: business rules ALWAYS belong in the backend. The frontend only presents/formats, collects input and calls the generated client; business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract. A ModelView owns UI state, never business formulas/constants/limits/defaults/validations. See `stacks/angular/README.md` for the lexical gate and mandatory independent ownership-review evidence.
+
 > Full-Stack Hexagonal UI Architecture — every boundary between layers is defined by an explicit interface contract before any implementation is written.
 
 ![Socket Pattern Architecture](./diagram.svg)
@@ -32,7 +34,7 @@ interface IOrderView {
   readonly orders: Signal<Order[]>;
   readonly loading: Signal<boolean>;
   readonly isEmpty: Signal<boolean>;   // derived state
-  readonly canCreate: Signal<boolean>; // derived from role
+  readonly canCreate: Signal<boolean>; // backend-supplied decision
 }
 
 // The actions the template is allowed to trigger
@@ -70,7 +72,7 @@ class OrderViewModel implements IOrderView {
   readonly orders  = signal<Order[]>([]);
   readonly loading = signal(false);
   readonly isEmpty  = computed(() => this.orders().length === 0 && !this.loading());
-  readonly canCreate = computed(() => this.auth.role() === 'admin');
+  readonly canCreate = computed(() => this.capabilities().canCreate);
 }
 ```
 
@@ -113,7 +115,7 @@ Only uses names declared in `IXxxView` and `IXxxController`. Zero logic.
 
 ## Infrastructure Contracts
 
-The same principle applies below the domain layer. Define the interface for any external dependency, then implement it per provider:
+The same principle applies below the backend domain layer. The following persistence example is backend-only, never an Angular service or browser adapter. Define the interface for any external dependency, then implement it per provider:
 
 ```ts
 interface ICollection<T> {
@@ -134,7 +136,9 @@ Switching from MongoDB to DynamoDB is a single config change (`DB_PROVIDER=dynam
 
 ---
 
-## Full Stack View
+## Full Stack View (backend boundary included)
+
+The ModelView calls the generated HTTP client across the backend's approved OpenAPI contract. The service/business and database layers below are backend-only; they do not run in the frontend.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -169,9 +173,9 @@ Switching from MongoDB to DynamoDB is a single config change (`DB_PROVIDER=dynam
 
 1. **Contracts before implementation** — write `*.contracts.ts` (or equivalent) first.
 2. **IView is read-only in the interface** — declare as `Signal<T>`, not `WritableSignal<T>`.
-3. **No logic in templates** — every conditional or derivation is a `computed()` in the ModelView.
+3. **No logic in templates** — UI conditionals/derivations are a `computed()` in the ModelView; business decisions come from the backend.
 4. **ModelView has no UI imports** — it must be testable without a DOM or component tree.
-5. **ViewController has no business logic** — it delegates everything to the ModelView.
+5. **No frontend business logic** — the ViewController delegates UI state to the ModelView; neither owns business rules.
 6. **Infrastructure interfaces stay simple** — define only what CRUD operations are guaranteed. Provider-specific features (aggregations, transactions) go in extended interfaces.
 7. **Lifecycle is explicit** — in frameworks with a DI container, scope the ModelView to the component's lifetime, not the application.
 

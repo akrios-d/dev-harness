@@ -29,6 +29,12 @@
     "review": { "status": "pending", "evidence": "" }
   },
   "socketPattern": { "status": "pending", "screens": [], "modules": [], "notApplicable": [], "evidence": "" },
+  "frontendBusinessRules": {
+    "status": "pending",
+    "evidence": "",
+    "contract": "",
+    "review": { "status": "pending", "evidence": "" }
+  },
   "conventionalCommit": { "status": "pending", "authorized": false, "messageFile": null, "evidence": "" },
   "acCoverage": { "AC-01": { "tests": [], "status": "pending" } },
   "reviewer": null,

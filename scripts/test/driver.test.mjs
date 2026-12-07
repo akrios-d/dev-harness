@@ -65,6 +65,8 @@ test('ready-for-review flag cannot bypass mandatory evidence or missing AC cover
 test('mandatory Socket, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
   const record = {
     repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer',
+    frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved spec v1.0.0',
+      review: { status: 'go', evidence: 'backend ownership traced to approved spec' } },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
       review: { status: 'pending', evidence: '' } },
     checks: [{ command: 'npm test', status: 'go', evidence: 'test log' }],
@@ -127,4 +129,39 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
   assert.equal(decide({ usText: t, runRecord: rec(sec()) }).step, 'review');
   const verified = sec({ review: { status: 'go', evidence: 'reviewer re-read report against diff' } });
   assert.equal(decide({ usText: t, runRecord: rec(verified) }).step, 'delivery');
+});
+
+test('frontend runs in both layouts require passing business-rule evidence before review and ownership verification before delivery', () => {
+  for (const contractsMode of ['repo', 'backend']) {
+    const record = {
+      repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' },
+      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR' },
+      codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
+        review: { status: 'go', evidence: 'reviewed scope and execution' } },
+      socketPattern: { status: 'go', evidence: 'gate log' },
+      checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
+      acCoverage: { 'AC-01': { tests: ['order test'], status: 'go' } },
+    };
+    const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+    assert.match(next().reason, /frontend-business-rules/);
+    const good = { status: 'go', evidence: 'frontend-business-rules: PASS, log', contract: 'approved example.yaml v1.0.0' };
+    for (const fields of [{ status: 'pending' }, { status: 'no-go' }, { status: 'not-applicable' }, { evidence: '' }, { contract: '' }]) {
+      record.frontendBusinessRules = { ...good, ...fields };
+      assert.equal(next().step, 'gates');
+    }
+    record.frontendBusinessRules = { ...good };
+    assert.equal(next().step, 'review');
+    record.reviewer = 'distinct-context';
+    for (const review of [undefined, { status: 'pending', evidence: '' }, { status: 'no-go', evidence: 'business rules remain' }, { status: 'go', evidence: '' }]) {
+      record.frontendBusinessRules.review = review;
+      assert.match(next().reason, /independent reviewer evidence/);
+    }
+    record.frontendBusinessRules.review = { status: 'go', evidence: 'reviewer traced code to backend and approved contract, including heuristic blind spots' };
+    record.gates.dod = 'pending';
+    assert.equal(next().step, 'approval');
+    record.gates.dod = 'go';
+    assert.equal(next().step, 'delivery');
+    record.frontendBusinessRules.status = 'no-go';
+    assert.equal(next().step, 'gates');
+  }
 });

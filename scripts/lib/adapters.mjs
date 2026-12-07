@@ -25,10 +25,12 @@ export function copilotAgents(harness, stack, mode = 'repo') {
       `Mandatory: read .github/skills/coding-guidelines/SKILL.md before any implementation; record assumptions, scope, AC coverage and real check evidence in the handoff/run-record.\n` +
       `When a commit is explicitly authorized, follow .github/skills/conventional-commit/SKILL.md; never commit or push automatically.\n` +
       `Check the proposed message without committing: node ${harness}/gates/conventional-commit.mjs <message-file>.\n` +
+      `Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.\n` +
       (stack === 'angular' ? `Every Angular screen must follow .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md; run the socket-pattern gate.\n` : '') +
+      (stack === 'angular' ? `Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.\n` : '') +
       (stack === 'java' ? `Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record; BLOCK MERGE/FIX BEFORE MERGE verdicts stop review.\n` : '') +
       (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
-      `Run \`node .harness/gates.mjs\` before reporting. Do not commit, push or merge.\n`;
+      `Run \`node .harness/gates.mjs --record <run-record.json>\` before review. Do not commit, push or merge.\n`;
   }
   return files;
 }
@@ -40,14 +42,16 @@ export function devinPrompt(harness, stack, mode = 'repo') {
     'Work on <US-id> in this repo only. Run readiness first; stop on no-go.',
     'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
     'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
+    "Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.",
     ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md. Run the socket-pattern gate.`] : []),
+    ...(stack === 'angular' ? ['Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.'] : []),
     ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
     ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
     `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
     ...(backend
       ? ['Contract mode: backend-owned. OpenAPI lives in <backend-repo>/openapi; Maven (`./mvnw generate-sources`) generates the Java DTOs and the @team/contracts TypeScript package (needs node/npm; -Dcontracts.ts.skip=true skips it). Never edit generated code.']
       : ['Pin to the contract version stated in the US.']),
-    'Run `node .harness/gates.mjs` before reporting. Do not commit, push or merge.',
+    'Run `node .harness/gates.mjs --record <run-record.json>` before review. Do not commit, push or merge.',
     'Write the run-record to .harness/runs/<US-id>.json and a Jira update text (level 1).',
     '',
   ].join('\n');

@@ -4,6 +4,8 @@ A tiny end-to-end sample of the flow: `US-EXAMPLE` -> contract -> backend and fr
 
 Both variants implement mandatory Socket Pattern: Angular sibling contracts + component-scoped viewmodel + delegating page; Java module-root inbound port + pure use case + internal repository port + adapter. Coding-guidelines evidence is recorded separately before review (`--record`); successful build gates do not approve stories or commits.
 
+Business rules always belong in the backend in both variants. Frontend viewmodels only handle UI state; business data/constraints/defaults/validation decisions come through the approved OpenAPI contract. Angular gates include the numeric `frontend-business-rules` heuristic. Before review, pass `--record <run-record.json>` with `frontendBusinessRules` status/evidence/contract; before delivery, a distinct reviewer records `.review` verification beyond the heuristic. Java security review and human approvals remain mandatory.
+
 | Folder | What it is |
 | --- | --- |
 | `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |
