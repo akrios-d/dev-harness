@@ -28,13 +28,19 @@ export function readiness(us) {
 
 const isVersion = (v) => /^\d+\.\d+\.\d+$/.test(v) && v !== '0.0.0';
 
-export function decide({ usText, runRecord }) {
+export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   if (!usText) return { step: 'blocked', role: 'human', reason: 'US file not found in contracts/functional' };
   const us = parseUs(usText);
   const r = readiness(us);
   if (!r.go) return { step: 'readiness', role: 'lead', status: 'no-go', blockers: r.blockers };
   if (us.impact !== 'none' && !isVersion(us.contractVersion)) {
     return { step: 'model', role: 'analyst', reason: 'Contract change needs a published contract version (PR to contracts, human approval, CI publish).' };
+  }
+  if (contractsMode === 'backend' && us.impact !== 'none') {
+    const approval = runRecord?.modelApproval;
+    if (approval?.status !== 'go' || !approval.approvedBy?.trim() || !approval.evidence?.trim()) {
+      return { step: 'model', role: 'human', reason: 'Backend-owned contract changes require recorded human model approval before implementation; a spec version is not approval.' };
+    }
   }
   const g = runRecord?.gates ?? {};
   if (!runRecord) return { step: 'implement', role: 'backend|frontend', contractVersion: us.contractVersion || null };

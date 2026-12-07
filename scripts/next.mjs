@@ -8,10 +8,18 @@ const us = args[0];
 const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const contracts = opt('--contracts');
 if (!us || !contracts) { console.error('usage: next.mjs <US-id> --contracts <path> [--record <file>]'); process.exit(2); }
+const installFile = resolve('.harness', 'install.json');
+const install = existsSync(installFile) ? JSON.parse(readFileSync(installFile, 'utf8')) : null;
+const contractsMode = opt('--contracts-mode') ?? install?.contractsMode
+  ?? (existsSync(join(resolve(contracts), '..', 'openapi')) ? 'backend' : 'repo');
+if (!['repo', 'backend'].includes(contractsMode)) {
+  console.error('--contracts-mode must be repo or backend');
+  process.exit(2);
+}
 
 const usFile = join(resolve(contracts), 'functional', `${us}.md`);
 const recordFile = resolve(opt('--record') ?? join('.harness', 'runs', `${us}.json`));
 const usText = existsSync(usFile) ? readFileSync(usFile, 'utf8') : '';
 const runRecord = existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf8')) : null;
 
-console.log(JSON.stringify(decide({ usText, runRecord }), null, 2));
+console.log(JSON.stringify(decide({ usText, runRecord, contractsMode }), null, 2));

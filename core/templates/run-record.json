@@ -2,6 +2,7 @@
   "us": "US-000",
   "repo": "backend|frontend|contracts",
   "contractVersion": "0.0.0",
+  "modelApproval": { "status": "pending", "approvedBy": "", "evidence": "" },
   "gates": {
     "dor": "pending",
     "readyForReview": "pending",
