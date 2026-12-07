@@ -8,27 +8,18 @@
     }
   </select>
 
-  @switch (state().kind) {
-    @case ('loading') {
-      <p role="status">{{ t('example.loading') }}</p>
-    }
-    @case ('notFound') {
-      <p role="alert">{{ t('example.notFound') }}</p>
-    }
-    @case ('error') {
-      <p role="alert">{{ t('example.error') }}</p>
-    }
-    @default {
-      @if (state(); as s) {
-        @if (s.kind === 'ready') {
-          <dl>
-            <dt>{{ t('example.idLabel') }}</dt>
-            <dd>{{ s.value.id }}</dd>
-            <dt>{{ t('example.nameLabel') }}</dt>
-            <dd>{{ s.value.name }}</dd>
-          </dl>
-        }
-      }
-    }
+  @if (loading()) {
+    <p role="status">{{ t('example.loading') }}</p>
+  } @else if (notFound()) {
+    <p role="alert">{{ t('example.notFound') }}</p>
+  } @else if (failed()) {
+    <p role="alert">{{ t('example.error') }}</p>
+  } @else if (example(); as value) {
+    <dl>
+      <dt>{{ t('example.idLabel') }}</dt>
+      <dd>{{ value.id }}</dd>
+      <dt>{{ t('example.nameLabel') }}</dt>
+      <dd>{{ value.name }}</dd>
+    </dl>
   }
 </ng-container>

@@ -2,8 +2,14 @@
 
 Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 
+- Mandatory for every implementation: `skills/coding-guidelines/SKILL.md`; record assumptions, success criteria, scope review, check evidence and every AC in the handoff/run-record.
+- Mandatory for an explicitly authorized commit: `skills/conventional-commit/SKILL.md`; no automatic commit/push.
+- Mandatory Socket Pattern: `skills/socket-pattern/README-backend.md`; module-root inbound I* API, pure use case implementing it, internal outbound I* ports and adapters. Controllers depend on ports; infrastructure wires the use case. Gate: `socket-pattern-java`.
+
 - Work inside the module named by the US. Expose a public API only at the module root; internals stay in sub-packages.
-- Use DTOs from the pinned contracts artifact. Never redefine them.
+- Use the generated DTOs (pinned contracts artifact, or Maven-generated from `openapi/` in backend-owned mode). Never redefine or edit them; map them to the domain in `web`.
+- Organise by business module with the root as public API; see `stacks/java/skills/java-modulith-backend.md`.
+- Backend-owned contract mode: you may edit `openapi/*.yaml` only as the approved model (Analyst step, human approval first); then run `./mvnw generate-sources`.
 - Prefer domain events between modules.
 - Tests: unit, `@ApplicationModuleTest`, and a spec-conformance test. Test names or annotations carry `US-xxx/AC-yy`.
 - Gate: `./mvnw verify` (includes Modulith verify). Do not skip tests or use `--no-verify`.

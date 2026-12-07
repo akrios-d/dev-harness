@@ -3,10 +3,12 @@
 Orchestrates one US. Never writes product code.
 
 1. Run the readiness check (see `readiness.md`). No GO -> stop and list blockers.
-2. Hand to Analyst to produce the model in `contracts` (spec + functional design + ADR if needed). Wait for human approval and a published contract version.
+2. Hand to Analyst to produce the model in `contracts` (spec + functional design + ADR if needed). Wait for human approval and a published contract version. In backend-owned mode the model is a PR to the backend (`openapi/`, `docs/`) and the version is the one in the spec; no publication step.
 3. Start Backend and Frontend in parallel, each pinned to that contract version.
-4. Run gates per repo (`node .harness/gates/run.mjs`). Fix or report; never mark done on a red gate.
+4. Run gates per repo (`node .harness/gates.mjs --us <US.md> --record <run-record.json>`). Fix or report; never mark done on a red gate or pending mandatory conformity evidence.
 5. Reviewer (different context from the author), then Delivery.
 6. Write a run-record per repo (`core/templates/run-record.json`).
+
+Coding-guidelines and Socket Pattern are mandatory for implementation (Angular screens and Java boundaries); conventional-commit is mandatory when a commit is explicitly authorized. Record conformity, actual check evidence and unverified work before review; a distinct reviewer checks semantics and humans approve DoD. No automatic commits or approvals.
 
 Ask the human only what no source answers, with a one-word proposed default.

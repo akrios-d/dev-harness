@@ -8,6 +8,15 @@
     "dod": "pending"
   },
   "checks": [],
+  "codingGuidelines": {
+    "assumptions": [],
+    "successCriteria": [],
+    "scopeReview": "",
+    "unverified": [],
+    "review": { "status": "pending", "evidence": "" }
+  },
+  "socketPattern": { "status": "pending", "screens": [], "modules": [], "notApplicable": [], "evidence": "" },
+  "conventionalCommit": { "status": "pending", "authorized": false, "messageFile": null, "evidence": "" },
   "acCoverage": { "AC-01": { "tests": [], "status": "pending" } },
   "reviewer": null,
   "notes": []

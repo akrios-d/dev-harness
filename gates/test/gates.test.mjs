@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { checkNoHandwrittenDtos } from '../no-handwritten-dtos.mjs';
 import { checkI18nParity } from '../i18n-parity.mjs';
 import { checkAcCoverage } from '../ac-coverage.mjs';
+import { detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from '../contracts-mode.mjs';
 
 function project(files) {
   const root = mkdtempSync(join(tmpdir(), 'gate-'));
@@ -44,4 +45,29 @@ test('i18n parity flags missing and extra keys', () => {
   const r = checkI18nParity(root);
   assert.equal(r.ok, false);
   assert.deepEqual(r.findings.sort(), ['pt.json: extra d', 'pt.json: missing b.c']);
+});
+
+test('contracts mode: explicit > install.json > auto-detect, default repo', () => {
+  const be = project({ 'openapi/a.yaml': 'x' });
+  assert.equal(detectMode('java', be), 'backend');
+  assert.equal(detectMode('java', be, 'repo'), 'repo');
+  assert.equal(detectMode('java', project({ 'pom.xml': '' })), 'repo');
+  assert.equal(detectMode('java', project({ '.harness/install.json': '{"contractsMode":"backend"}' })), 'backend');
+  assert.equal(detectMode('angular', project({ 'package.json': '{"scripts":{"generate:contracts":"x"}}' })), 'backend');
+  assert.equal(detectMode('angular', project({ 'package.json': '{"scripts":{}}' })), 'repo');
+});
+
+test('backend mode preflight needs the spec and the Maven generator (java) or the generate script (angular)', () => {
+  assert.equal(backendModePreflight('java', project({ 'pom.xml': '' })).length, 2);
+  const ok = project({ 'openapi/a.yaml': 'x', 'pom.xml': '<artifactId>openapi-generator-maven-plugin</artifactId>' });
+  assert.deepEqual(backendModePreflight('java', ok), []);
+  assert.equal(backendModePreflight('angular', project({ 'package.json': '{}' })).length, 1);
+  assert.deepEqual(backendModePreflight('angular', project({ 'package.json': '{"scripts":{"generate:contracts":"x"}}' })), []);
+});
+
+test('generated OpenAPI code committed under src is flagged', () => {
+  const gen = '@Generated(value = "org.openapitools.codegen.languages.SpringCodegen")';
+  const bad = project({ 'src/main/java/a/Dto.java': `${gen}\nclass Dto {}` });
+  assert.equal(checkNoCommittedGeneratedJava(bad).ok, false);
+  assert.equal(checkNoCommittedGeneratedJava(project({ 'src/main/java/a/Ok.java': 'class Ok {}' })).ok, true);
 });

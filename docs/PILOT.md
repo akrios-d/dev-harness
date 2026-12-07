@@ -1,6 +1,7 @@
 # Pilot checklist
 
 0. Try the sample first: `examples/README.md`.
+0b. Pick the contracts mode: separate `contracts` repo (default) or backend-owned (`examples/two-repo/`; link both repos with `--contracts backend`, driver `--contracts <backend>/docs`).
 1. Create `backend` (Java 21, Boot 4, Maven wrapper, Spring Modulith) and `frontend` (Angular 21) projects.
 2. Link them: `node scripts/setup.mjs <path> --stack java|angular`.
 3. In `contracts`: copy `functional/US-TEMPLATE.md` to `US-001.md`, fill it, then `node ../harness/scripts/next.mjs US-001 --contracts .`.

@@ -1,0 +1,12 @@
+{
+  "app": { "title": "Example" },
+  "example": {
+    "heading": "Example details",
+    "loading": "Loading…",
+    "notFound": "We could not find this example.",
+    "error": "Something went wrong. Please try again.",
+    "idLabel": "Identifier",
+    "nameLabel": "Name",
+    "language": "Language"
+  }
+}

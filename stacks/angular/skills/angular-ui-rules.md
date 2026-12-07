@@ -5,6 +5,8 @@ description: Design and accessibility rules for Angular UI that work without a b
 
 # Angular UI rules (design-system independent)
 
+Every screen must follow Socket Pattern (`skills/socket-pattern/SKILL.md`, `stacks/angular/README.md`); coding-guidelines is mandatory for implementation. Accessibility/design rules complement rather than replace the screen contracts.
+
 Enforced by lint (`angular-eslint` `templateAccessibility` preset, enabled by default in the generated `eslint.config.js`; keep it on):
 - Interactive elements are real `button`/`a`, keyboard operable, never click handlers on `div`.
 - Images have `alt`; icon-only buttons have an accessible name; valid ARIA; no positive `tabindex`.

@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkSocketPattern } from '../socket-pattern.mjs';
+
+function project(t, files) {
+  const root = mkdtempSync(join(tmpdir(), 'socket-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+
+const good = {
+  'src/orders.contracts.ts': `export interface IOrdersModel { load(): void; }
+    export interface IOrdersView { readonly loading: Signal<boolean>; }
+    export interface IOrdersController { reload(): void; }`,
+  'src/orders.viewmodel.ts': `import { IOrdersModel, IOrdersView } from './orders.contracts';
+    export class OrdersViewModel implements IOrdersView, IOrdersModel {}`,
+  'src/orders.page.ts': `import { IOrdersView, IOrdersController } from './orders.contracts';
+    @Component({templateUrl: './orders.html'})
+    export class OrdersPage implements IOrdersController, IOrdersView {}`,
+  'src/orders.html': `<!-- HTTP words and comparisons in copy are harmless -->
+    @if (loading()) { <p>{{ t('orders.loading') }}</p> }
+    @for (order of orders(); track order.id) { <button (click)="remove(order.id)">{{ order.name }}</button> }`,
+};
+
+test('accepts prefixed ports, either implements order, binding templates and ignores comments/strings', (t) => {
+  const root = project(t, { ...good, 'src/shared.ts': `@Component({template: 'fetch and signal'}) class Card {}`,
+    'src/generated/bad.page.ts': '@Component({}) class Generated {}' });
+  const r = checkSocketPattern(root);
+  assert.equal(r.ok, true);
+  assert.equal(r.status, 'go');
+  assert.deepEqual(r.notApplicable, ['src/shared.ts']);
+  assert.equal(r.screens.length, 1);
+});
+
+test('non-screen components explicitly return not-applicable', (t) => {
+  const r = checkSocketPattern(project(t, { 'src/app.ts': "@Component({template: '<router-outlet />'}) class App {}" }));
+  assert.equal(r.status, 'not-applicable');
+  assert.equal(r.notApplicable.length, 1);
+});
+
+test('screens require real ports and both implementation contracts', (t) => {
+  const missing = checkSocketPattern(project(t, { 'src/orders.page.ts': good['src/orders.page.ts'] }));
+  assert.match(missing.findings.join('\n'), /requires sibling/);
+  const empty = checkSocketPattern(project(t, { ...good, 'src/orders.contracts.ts': 'export interface IView {}' }));
+  assert.match(empty.findings.join('\n'), /non-empty/);
+  const wrong = checkSocketPattern(project(t, { ...good,
+    'src/orders.viewmodel.ts': "import { IOrdersView } from './orders.contracts'; class VM implements IOrdersView {}" }));
+  assert.match(wrong.findings.join('\n'), /viewmodel must implement/);
+});
+
+test('rejects component data access, state mutations and template transformations', (t) => {
+  const bad = { ...good, 'src/orders.page.ts': good['src/orders.page.ts'].replace('{}',
+    '{ private api = inject(OrdersService); value = signal(0); load() { fetch("/x").then(x => x); } }'),
+  'src/orders.html': '@if (orders().length > 0 && !loading()) { {{ orders().filter(active) }} }' };
+  const r = checkSocketPattern(project(t, bad));
+  assert.equal(r.ok, false);
+  assert.match(r.findings.join('\n'), /HTTP\/data/);
+  assert.match(r.findings.join('\n'), /data services/);
+  assert.match(r.findings.join('\n'), /mutable\/derived/);
+  assert.match(r.findings.join('\n'), /template must bind/);
+});
+
+test('detects eager and lazy route targets without page suffix; ignores spec files', (t) => {
+  const root = project(t, {
+    'src/app.routes.ts': `import { Orders } from './orders.component';
+      const routes = [{ component: Orders }, { loadComponent: () => import('./lazy').then(m => m.Lazy) }];`,
+    'src/orders.component.ts': '@Component({template: ""}) class Orders {}',
+    'src/lazy.ts': '@Component({template: ""}) class Lazy {}',
+    'src/test.spec.ts': '@Component({}) class Stub {}',
+  });
+  const r = checkSocketPattern(root);
+  assert.equal(r.screens.length, 2);
+  assert.equal(r.findings.length, 2);
+});
+
+test('inline templates and aliases of eager route component imports are checked', (t) => {
+  const r = checkSocketPattern(project(t, { ...good,
+    'src/orders.page.ts': good['src/orders.page.ts'].replace("templateUrl: './orders.html'", "template: `{{ data().map(transform) }}`") }));
+  assert.match(r.findings.join('\n'), /inline template/);
+});
+
+test('supports inherited ports, nested member types, token injection and async action delegation', (t) => {
+  const r = checkSocketPattern(project(t, { ...good,
+    'src/orders.contracts.ts': good['src/orders.contracts.ts'].replace(
+      'interface IOrdersView { readonly loading: Signal<boolean>; }',
+      'interface IOrdersView extends ISharedView { readonly params: { id: string }; }'),
+    'src/orders.page.ts': good['src/orders.page.ts'].replace('{}',
+      '{ private vm = inject(ORDERS_MODEL_VIEW); async reload() { await this.vm.load(); } }'),
+  }));
+  assert.equal(r.ok, true);
+});
+
+test('inherited view ports need not redeclare shared state; type-only model references are not HTTP access', (t) => {
+  const r = checkSocketPattern(project(t, { ...good,
+    'src/orders.contracts.ts': good['src/orders.contracts.ts'].replace(
+      'interface IOrdersView { readonly loading: Signal<boolean>; }', 'interface IOrdersView extends ISharedView {}'),
+    'src/orders.page.ts': "import type { Order } from '@team/contracts';\n" + good['src/orders.page.ts'],
+  }));
+  assert.equal(r.ok, true);
+});

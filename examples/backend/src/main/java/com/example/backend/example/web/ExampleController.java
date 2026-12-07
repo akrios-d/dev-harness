@@ -1,5 +1,6 @@
-package com.example.backend.example;
+package com.example.backend.example.web;
 
+import com.example.backend.example.IExamples;
 import com.example.contracts.example.Example;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,14 +10,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ExampleController {
 
-    private final ExampleService service;
+    private final IExamples examples;
 
-    ExampleController(ExampleService service) {
-        this.service = service;
+    ExampleController(IExamples examples) {
+        this.examples = examples;
     }
 
     @GetMapping("/examples/{id}")
     ResponseEntity<Example> get(@PathVariable String id) {
-        return service.find(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+        return examples.find(id).map(ExampleMapper::toDto).map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

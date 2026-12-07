@@ -2,10 +2,12 @@
 
 A tiny end-to-end sample of the flow: `US-EXAMPLE` -> contract -> backend and frontend.
 
+Both variants implement mandatory Socket Pattern: Angular sibling contracts + component-scoped viewmodel + delegating page; Java module-root inbound port + pure use case + internal repository port + adapter. Coding-guidelines evidence is recorded separately before review (`--record`); successful build gates do not approve stories or commits.
+
 | Folder | What it is |
 | --- | --- |
 | `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |
-| `backend/` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Serves `GET /examples/{id}` on port 8089. |
+| `backend/` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Serves `GET /examples/{id}` on port 8089. Module layout: public API at the root, `web` internals. |
 | `frontend/` | Angular 21, Transloco (en/pt), generated types, accessibility lint. Dev server proxies `/examples` to the backend. |
 
 ## Try it
@@ -27,6 +29,10 @@ cd frontend && npm install && node ../../gates/run.mjs --stack angular --us ../c
 # 5. What does the driver say for this US?
 node ../scripts/next.mjs US-EXAMPLE --contracts contracts
 ```
+
+## Two-repo variant
+
+`two-repo/` is the same story without a contracts repo: `backend/openapi` + `backend/docs` own the contract and Maven generates the DTOs and the TypeScript package. See `two-repo/README.md`.
 
 Link a project to the harness (Copilot agents, Devin prompt, gates launcher):
 `node ../scripts/setup.mjs backend --stack java`.

@@ -1,0 +1,9 @@
+{
+  "name": "contracts-ts-generator",
+  "private": true,
+  "type": "module",
+  "description": "Build-time helper run by Maven; generates the @team/contracts TypeScript package from ../openapi",
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  }
+}
