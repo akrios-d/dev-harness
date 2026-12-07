@@ -9,6 +9,6 @@ Orchestrates one US. Never writes product code.
 5. Reviewer (different context from the author), then Delivery.
 6. Write a run-record per repo (`core/templates/run-record.json`).
 
-Coding-guidelines and Socket Pattern are mandatory for implementation (Angular screens and Java boundaries); conventional-commit is mandatory when a commit is explicitly authorized. Record conformity, actual check evidence and unverified work before review; a distinct reviewer checks semantics and humans approve DoD. No automatic commits or approvals.
+Coding-guidelines and Socket Pattern are mandatory for implementation (Angular screens and Java boundaries); conventional-commit is mandatory when a commit is explicitly authorized; backend-security-review is mandatory for Java backend review (record `securityReview`; the driver will not advance without it). Record conformity, actual check evidence and unverified work before review; a distinct reviewer checks semantics and humans approve DoD. No automatic commits or approvals.
 
 Ask the human only what no source answers, with a one-word proposed default.

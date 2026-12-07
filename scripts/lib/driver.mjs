@@ -1,5 +1,6 @@
 // Pure decision logic: given the US text and the run-record, say what happens next.
 import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
+import { checkSecurityReview } from '../../gates/security-review.mjs';
 
 const field = (text, name) => {
   const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
@@ -50,9 +51,16 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   if (['backend', 'frontend'].includes(runRecord.repo) && (!['go', 'not-applicable'].includes(runRecord.socketPattern?.status) || !runRecord.socketPattern?.evidence?.trim())) {
     return { step: 'gates', role: 'lead', reason: 'Mandatory Socket Pattern gate evidence is pending.' };
   }
+  if (runRecord.repo === 'backend') {
+    const security = checkSecurityReview(runRecord);
+    if (!security.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory backend-security-review evidence is incomplete or its verdict blocks review.', blockers: security.findings };
+  }
   if (!runRecord.reviewer) return { step: 'review', role: 'reviewer', reason: 'Use a context different from the author.' };
   if (runRecord.codingGuidelines?.review?.status !== 'go' || !runRecord.codingGuidelines.review.evidence?.trim()) {
     return { step: 'review', role: 'reviewer', reason: 'Mandatory skill conformity needs review evidence.' };
+  }
+  if (runRecord.repo === 'backend' && (runRecord.securityReview?.review?.status !== 'go' || !runRecord.securityReview.review.evidence?.trim())) {
+    return { step: 'review', role: 'reviewer', reason: 'Backend security review report needs independent reviewer verification evidence.' };
   }
   if (runRecord.conventionalCommit?.authorized && (runRecord.conventionalCommit.status !== 'go' || !runRecord.conventionalCommit.evidence?.trim())) {
     return { step: 'gates', role: 'lead', reason: 'Authorized commit needs Conventional Commits message-gate evidence.' };

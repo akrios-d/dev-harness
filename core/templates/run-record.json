@@ -16,6 +16,18 @@
     "unverified": [],
     "review": { "status": "pending", "evidence": "" }
   },
+  "securityReview": {
+    "mode": "diff|full",
+    "scope": "",
+    "stack": "",
+    "report": "",
+    "verdict": "BLOCK MERGE|FIX BEFORE MERGE|APPROVE WITH NOTES|APPROVE",
+    "counts": { "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0 },
+    "findings": [],
+    "checkedWithNoFindings": [],
+    "notChecked": [],
+    "review": { "status": "pending", "evidence": "" }
+  },
   "socketPattern": { "status": "pending", "screens": [], "modules": [], "notApplicable": [], "evidence": "" },
   "conventionalCommit": { "status": "pending", "authorized": false, "messageFile": null, "evidence": "" },
   "acCoverage": { "AC-01": { "tests": [], "status": "pending" } },

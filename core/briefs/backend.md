@@ -3,6 +3,7 @@
 Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 
 - Mandatory for every implementation: `skills/coding-guidelines/SKILL.md`; record assumptions, success criteria, scope review, check evidence and every AC in the handoff/run-record.
+- Mandatory backend security review: `skills/backend-security-review/SKILL.md`; run it on the change before Ready for Review and record the report summary under `securityReview` (gate `security-review`). BLOCK MERGE / FIX BEFORE MERGE verdicts stop progress until fixed and re-reviewed.
 - Mandatory for an explicitly authorized commit: `skills/conventional-commit/SKILL.md`; no automatic commit/push.
 - Mandatory Socket Pattern: `skills/socket-pattern/README-backend.md`; module-root inbound I* API, pure use case implementing it, internal outbound I* ports and adapters. Controllers depend on ports; infrastructure wires the use case. Gate: `socket-pattern-java`.
 

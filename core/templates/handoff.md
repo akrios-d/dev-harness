@@ -14,6 +14,7 @@
 - Every AC -> change/test or evidence-grounded no-change reason:
 - Checks actually run -> command, status, evidence/log:
 - Unverified work / manual checks (explicitly none if none):
+- Backend security review (Java backend): scope/mode, report location, verdict, counts, findings (SEC-nn, criticality, confidence, location, introduced by change), checked/not checked, reviewer verification evidence (recorded evidence is not human approval):
 - Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
 - Socket Pattern (Java boundaries): module -> root inbound port/use case/internal outbound ports/adapters; framework-free domain; gate evidence:
 - Conventional Commit (only if authorized): proposed message, format-gate evidence, one concern; otherwise pending/not-applicable with reason:

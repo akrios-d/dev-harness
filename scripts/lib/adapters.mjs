@@ -26,6 +26,7 @@ export function copilotAgents(harness, stack, mode = 'repo') {
       `When a commit is explicitly authorized, follow .github/skills/conventional-commit/SKILL.md; never commit or push automatically.\n` +
       `Check the proposed message without committing: node ${harness}/gates/conventional-commit.mjs <message-file>.\n` +
       (stack === 'angular' ? `Every Angular screen must follow .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md; run the socket-pattern gate.\n` : '') +
+      (stack === 'java' ? `Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record; BLOCK MERGE/FIX BEFORE MERGE verdicts stop review.\n` : '') +
       (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
       `Run \`node .harness/gates.mjs\` before reporting. Do not commit, push or merge.\n`;
   }
@@ -40,6 +41,7 @@ export function devinPrompt(harness, stack, mode = 'repo') {
     'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
     'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
     ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md. Run the socket-pattern gate.`] : []),
+    ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
     ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
     `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
     ...(backend
@@ -52,7 +54,7 @@ export function devinPrompt(harness, stack, mode = 'repo') {
 }
 
 export function installSkills(harness, target, stack) {
-  const names = ['coding-guidelines', 'conventional-commit', 'socket-pattern'];
+  const names = ['coding-guidelines', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])];
   for (const name of names) {
     const destination = join(target, '.github', 'skills', name);
     mkdirSync(destination, { recursive: true });

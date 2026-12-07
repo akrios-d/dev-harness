@@ -10,6 +10,7 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
 - Inter-module calls through the module's public API or events (`@ApplicationModuleListener`); keep the event publication registry enabled.
 - Boot 4 notes: Jackson 3 (`tools.jackson`), `@MockitoBean`, modular starters.
 - Tag tests with `US-xxx/AC-yy`. Add a spec-conformance test (validate responses against the OpenAPI spec).
+- Backend-security-review (`skills/backend-security-review/SKILL.md`) is mandatory for backend review; record the report summary under `securityReview` in the run-record. Evidence is not approval.
 - Coding-guidelines is mandatory for all implementation; conventional-commit is mandatory when an explicit commit is authorized. Record conformity in the handoff/run-record.
 
 ## Socket Pattern at Java business boundaries (mandatory)

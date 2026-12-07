@@ -7,7 +7,7 @@ consume what `contracts` publishes. `contracts` can be a separate repo (default)
 
 > Status: v0.1 draft. The Devin adapter is unvalidated until a pilot run.
 
-**Mandatory skills:** coding-guidelines for all implementation, Socket Pattern for Angular screens and Java business boundaries, conventional-commit when a commit is explicitly authorized. Setup installs all three into `.github/skills/`. Other skills are not newly mandatory. No automatic commits, pushes or approvals.
+**Mandatory skills:** coding-guidelines for all implementation, Socket Pattern for Angular screens and Java business boundaries, conventional-commit when a commit is explicitly authorized. backend-security-review for Java backend review. Setup installs the three common skills into `.github/skills/` of both stacks, plus backend-security-review for Java. Other skills are not newly mandatory. No automatic commits, pushes or approvals.
 
 ## Repositories
 
@@ -68,7 +68,7 @@ node .harness/gates.mjs --us <US.md> --record <run-record.json>
 node <harness>/gates/conventional-commit.mjs <message-file>  # format check only, no commit/network
 ```
 
-Socket Pattern gates run on both stacks; the coding-guidelines evidence gate runs with `--record` (otherwise explicitly pending). These checks establish minimum structure/evidence, not semantic correctness or human approval. See `stacks/angular/README.md`, `stacks/java/skills/java-modulith-backend.md` and `POLICY.md` for conventions and review duties.
+Socket Pattern gates run on both stacks; the coding-guidelines evidence gate runs with `--record` (otherwise explicitly pending). The security-review evidence gate (`gates/security-review.mjs`, Java) also runs with `--record` and the driver will not advance a backend run to review/delivery without it. These checks establish minimum structure/evidence, not semantic correctness or human approval. See `stacks/angular/README.md`, `stacks/java/skills/java-modulith-backend.md` and `POLICY.md` for conventions and review duties.
 
 For backend-owned new/changed contracts, the driver stays at the model step until the run-record records actual human `modelApproval` (`status`, `approvedBy`, `evidence`). It detects this mode from setup or `<backend>/docs`; `--contracts-mode backend|repo` overrides detection. A spec version does not approve the model.
 

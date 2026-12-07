@@ -35,7 +35,10 @@ test('setup delivers all three mandatory skills to both stacks', (t) => {
   for (const stack of ['java', 'angular']) {
     const target = join(root, stack);
     const names = installSkills(harness, target, stack);
-    assert.deepEqual(names, ['coding-guidelines', 'conventional-commit', 'socket-pattern']);
+    assert.deepEqual(names, ['coding-guidelines', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])]);
+    assert.equal(existsSync(join(target, '.github/skills/backend-security-review/SKILL.md')), stack === 'java');
+    assert.equal(/backend-security-review/.test(devinPrompt(harness, stack)), stack === 'java');
+    assert.equal(/backend-security-review/.test(copilotAgents(harness, stack)['.github/agents/reviewer.agent.md']), stack === 'java');
     for (const name of names) assert.ok(existsSync(join(target, '.github/skills', name, 'SKILL.md')));
     assert.match(devinPrompt(harness, stack), /Mandatory for implementation/);
     assert.match(copilotAgents(harness, stack)['.github/agents/reviewer.agent.md'], /conventional-commit/);

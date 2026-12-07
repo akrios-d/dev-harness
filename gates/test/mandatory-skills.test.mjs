@@ -59,3 +59,20 @@ test('evidence and message CLI gates accept valid files and fail invalid ones wi
     assert.equal(spawnSync(process.execPath, [join(gates, gate), file]).status, 1);
   }
 });
+
+test('security evidence checks fields, counts and the mechanical verdict rule', async () => {
+  const { checkSecurityReview, securityVerdict } = await import('../security-review.mjs');
+  const finding = (o = {}) => ({ id: 'SEC-001', criticality: 'High', confidence: 'Likely', location: 'A.java:10', introducedByChange: 'Yes', fix: 'add ownership check', ...o });
+  const sec = (findings, verdict, o = {}) => ({ securityReview: { mode: 'diff', scope: 'main...HEAD, 2 files', stack: 'Java', report: 'report.md', verdict,
+    counts: { critical: 0, high: findings.filter((f) => f.criticality === 'High').length, medium: 0, low: findings.filter((f) => f.criticality === 'Low').length, info: 0 },
+    findings, checkedWithNoFindings: [], notChecked: ['runtime config'], ...o } });
+  assert.equal(checkSecurityReview(sec([], 'APPROVE')).ok, true);
+  assert.equal(checkSecurityReview(sec([finding({ criticality: 'Low' })], 'APPROVE WITH NOTES')).ok, true);
+  assert.equal(checkSecurityReview({}).ok, false);
+  assert.match(checkSecurityReview(sec([finding()], 'BLOCK MERGE')).findings.join('\n'), /blocks review/);
+  assert.match(checkSecurityReview(sec([finding()], 'APPROVE')).findings.join('\n'), /verdict rule/);
+  assert.match(checkSecurityReview(sec([finding()], 'BLOCK MERGE', { counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 } })).findings.join('\n'), /counts/);
+  assert.equal(securityVerdict([finding({ confidence: 'Needs verification' })], 'diff'), 'FIX BEFORE MERGE');
+  assert.equal(securityVerdict([finding({ introducedByChange: 'No, already existed' })], 'diff'), 'APPROVE');
+  assert.equal(securityVerdict([finding({ introducedByChange: 'No, already existed' })], 'full'), 'BLOCK MERGE');
+});

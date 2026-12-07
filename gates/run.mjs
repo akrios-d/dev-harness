@@ -9,6 +9,7 @@ import { parseUs } from '../scripts/lib/driver.mjs';
 import { checkSocketPattern } from './socket-pattern.mjs';
 import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
+import { checkSecurityReview } from './security-review.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
@@ -74,6 +75,10 @@ const recordIdx = args.indexOf('--record');
 if (recordIdx >= 0) results.push(checkCodingGuidelines(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8')),
   usFile ? parseUs(readFileSync(usFile, 'utf8')).acs.map((ac) => ac.id) : []));
 else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.json> before Ready for Review');
+if (stack === 'java') {
+  if (recordIdx >= 0) results.push(checkSecurityReview(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
+  else console.log('PENDING security-review-evidence: pass --record <run-record.json> before Ready for Review');
+}
 const messageIdx = args.indexOf('--message-file');
 if (messageIdx >= 0) results.push(checkConventionalCommit(readFileSync(args[messageIdx + 1], 'utf8')));
 

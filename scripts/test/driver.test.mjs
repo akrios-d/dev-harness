@@ -107,3 +107,24 @@ test('next CLI detects backend-owned docs and setup mode, with an explicit repo 
   writeFileSync(join(root, '.harness/install.json'), '{"contractsMode":"backend"}');
   assert.equal(next().role, 'human');
 });
+
+test('backend runs cannot reach review or delivery without passing, reviewer-verified security evidence', () => {
+  const sec = (o = {}) => ({ mode: 'diff', scope: 'main...HEAD, 3 files', stack: 'Java 21, Spring Boot', report: '.harness/security/US-1.md', verdict: 'APPROVE',
+    counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: ['Injection'], notChecked: [], ...o });
+  const rec = (securityReview) => ({
+    repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview,
+    codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
+      review: { status: 'go', evidence: 'reviewed' } },
+    socketPattern: { status: 'go', evidence: 'gate log' },
+    checks: [{ command: './mvnw verify', status: 'go', evidence: 'log' }],
+    acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
+  });
+  const t = us({ version: '1.0.0' });
+  assert.match(decide({ usText: t, runRecord: rec(undefined) }).reason, /security-review/);
+  const blocked = sec({ verdict: 'BLOCK MERGE', counts: { critical: 1, high: 0, medium: 0, low: 0, info: 0 },
+    findings: [{ id: 'SEC-001', criticality: 'Critical', confidence: 'Confirmed', location: 'A.java:10', introducedByChange: 'Yes', fix: 'parameterize query' }] });
+  assert.equal(decide({ usText: t, runRecord: rec(blocked) }).step, 'gates');
+  assert.equal(decide({ usText: t, runRecord: rec(sec()) }).step, 'review');
+  const verified = sec({ review: { status: 'go', evidence: 'reviewer re-read report against diff' } });
+  assert.equal(decide({ usText: t, runRecord: rec(verified) }).step, 'delivery');
+});
