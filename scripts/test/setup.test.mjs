@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, rmSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { mkdtempSync, existsSync, rmSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,8 @@ test('both adapters and layouts mandate backend business ownership and Angular e
         assert.match(prompt, /gates.mjs --record/);
         assert.match(prompt, /OBSERVABILITY is mandatory/);
         assert.match(prompt, /observability status\/evidence\/signals\/privacy/);
+        assert.match(prompt, /Mandatory sensitive-integrations/);
+        assert.match(prompt, /sensitiveIntegrations status\/evidence/);
         if (stack === 'angular') {
           assert.match(prompt, /frontend-business-rules/);
           assert.match(prompt, /independent \.review ownership evidence/);
@@ -80,4 +82,47 @@ test('setup CLI persists contracts mode and installs skills with forwarding gate
   assert.match(readFileSync(join(root, '.harness/gates.mjs'), 'utf8'), /process\.argv\.slice\(2\)/);
   assert.ok(existsSync(join(root, '.github/skills/socket-pattern/README-frontend.md')));
   assert.match(readFileSync(join(root, '.github/agents/frontend.agent.md'), 'utf8'), /Every Angular screen/);
+  const ignores = readFileSync(join(root, '.gitignore'), 'utf8');
+  assert.match(ignores, /^private\/$/m);
+  assert.match(ignores, /^application-private\.yaml$/m);
+});
+
+test('setup preserves existing ignores, is repeatable and protects private configuration on both stacks', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-private-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const harness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  for (const stack of ['java', 'angular']) {
+    const target = join(root, stack);
+    mkdirSync(target);
+    execFileSync('git', ['init', '-q', target]);
+    writeFileSync(join(target, '.gitignore'), 'custom-build/\n!private/\n!application-private.yaml');
+    const setup = () => execFileSync(process.execPath, [join(harness, 'scripts/setup.mjs'), target, '--stack', stack]);
+    setup();
+    const first = readFileSync(join(target, '.gitignore'), 'utf8');
+    setup();
+    assert.equal(readFileSync(join(target, '.gitignore'), 'utf8'), first);
+    assert.match(first, /^custom-build\/$/m);
+    for (const file of ['private/denylist.txt', 'private/application-private.yaml', 'src/main/resources/application-private.yaml']) {
+      execFileSync('git', ['-C', target, 'check-ignore', '-q', '--', file]);
+    }
+    assert.equal(existsSync(join(target, 'private')), false, 'setup must not seed private integration details');
+  }
+});
+
+test('setup never writes through a symlinked project ignore file', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-ignore-link-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const original = join(root, 'original-ignore');
+  writeFileSync(original, 'untouched\n');
+  const harness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  for (const [name, destination] of [['existing', original], ['dangling', join(root, 'missing-ignore')]]) {
+    const target = join(root, name);
+    mkdirSync(target);
+    symlinkSync(destination, join(target, '.gitignore'));
+    const result = spawnSync(process.execPath, [join(harness, 'scripts/setup.mjs'), target, '--stack', 'java'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /symlinked .gitignore/);
+  }
+  assert.equal(readFileSync(original, 'utf8'), 'untouched\n');
+  assert.equal(existsSync(join(root, 'missing-ignore')), false);
 });

@@ -4,6 +4,7 @@ import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
 import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mjs';
 import { checkObservabilityEvidence } from '../../gates/observability.mjs';
+import { checkSensitiveIntegrationsEvidence } from '../../gates/sensitive-data.mjs';
 
 const field = (text, name) => {
   const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
@@ -51,6 +52,9 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   const g = runRecord?.gates ?? {};
   if (!runRecord) return { step: 'implement', role: 'backend|frontend', contractVersion: us.contractVersion || null };
   if (g.readyForReview !== 'go') return { step: 'gates', role: 'lead', reason: 'Run gates and fix until green.' };
+  if (!['backend', 'frontend', 'contracts'].includes(runRecord.repo)) {
+    return { step: 'gates', role: 'lead', reason: 'Record repo as backend, frontend or contracts; an absent/unknown repo cannot bypass mandatory evidence.' };
+  }
   const evidence = checkCodingGuidelines(runRecord, us.acs.map((ac) => ac.id));
   if (!evidence.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory coding-guidelines evidence is incomplete.', blockers: evidence.findings };
   if (['backend', 'frontend'].includes(runRecord.repo) && (!['go', 'not-applicable'].includes(runRecord.socketPattern?.status) || !runRecord.socketPattern?.evidence?.trim())) {
@@ -70,6 +74,10 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
     const observability = checkObservabilityEvidence(runRecord);
     if (!observability.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory observability evidence is incomplete or failing.', blockers: observability.findings };
   }
+  if (['backend', 'frontend', 'contracts'].includes(runRecord.repo)) {
+    const sensitive = checkSensitiveIntegrationsEvidence(runRecord);
+    if (!sensitive.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory sensitive-integrations evidence is incomplete or failing.', blockers: sensitive.findings };
+  }
   if (!runRecord.reviewer) return { step: 'review', role: 'reviewer', reason: 'Use a context different from the author.' };
   if (runRecord.codingGuidelines?.review?.status !== 'go' || !runRecord.codingGuidelines.review.evidence?.trim()) {
     return { step: 'review', role: 'reviewer', reason: 'Mandatory skill conformity needs review evidence.' };
@@ -82,6 +90,10 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   }
   if (['backend', 'frontend'].includes(runRecord.repo) && (runRecord.observability?.review?.status !== 'go' || !runRecord.observability.review.evidence?.trim())) {
     return { step: 'review', role: 'reviewer', reason: 'Observability needs independent runtime and privacy verification evidence; the lexical gate is not proof.' };
+  }
+  if (['backend', 'frontend', 'contracts'].includes(runRecord.repo)
+    && !checkSensitiveIntegrationsEvidence({ sensitiveIntegrations: runRecord.sensitiveIntegrations?.review }).ok) {
+    return { step: 'review', role: 'reviewer', reason: 'Sensitive integration handling needs independent reviewer verification evidence; the lexical scan is not proof.' };
   }
   if (runRecord.conventionalCommit?.authorized && (runRecord.conventionalCommit.status !== 'go' || !runRecord.conventionalCommit.evidence?.trim())) {
     return { step: 'gates', role: 'lead', reason: 'Authorized commit needs Conventional Commits message-gate evidence.' };

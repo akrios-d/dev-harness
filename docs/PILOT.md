@@ -11,6 +11,7 @@
 7. Run `node .harness/gates.mjs` in each project; for AC traceability add `--us <path>` via `node <harness>/gates/run.mjs --stack java --us <US.md>`.
 8. With Copilot: `copilot --agent=lead` (agents in `.github/agents`). With Devin: paste `.harness/devin-start-prompt.md`.
 9. Verify mandatory OBSERVABILITY: private Actuator health/readiness/liveness/info/metrics, frontend -> backend W3C traceparent, JSON traceId/spanId/correlationId, per-module business metrics, OTLP collector delivery, Angular ErrorHandler/HTTP failures and CLS/INP/LCP. Inspect telemetry for PII/secrets/full NIF (omit/mask before logging); record observability execution/runtime/privacy evidence and independent reviewer verification. The lexical gate is not runtime/privacy proof.
+10. Verify mandatory sensitive-integrations: only generic capability ports/mock adapters and capability/input/output/state docs; real details only in ignored external private configuration with explicit private profile and no mock fallback. Run sensitive-data, verify ignore behavior and generated artifacts/history/binaries, record redacted evidence and independent review. Never copy real names/hosts/endpoints/upstream contracts/credentials or local denylist terms into the harness, generated output or delivery evidence.
 
 ## Validate during the pilot
 - Jackson 3 serialization with richer schemas (the sample works).

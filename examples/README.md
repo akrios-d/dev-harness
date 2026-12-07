@@ -12,6 +12,43 @@ Business rules always belong in the backend in both variants. Frontend viewmodel
 
 Both backends use `src/main/resources/application.yaml` (`server.port: 8089`). Configuration and profiles/tests must use `.yaml`, never `application*.properties`/`.yml`. Java gates include `spring-config-yaml`; record passing execution under `springConfigYaml` before backend review/delivery.
 
+## Sensitive integrations (mandatory)
+
+Both backends model the generic lookup capability through IExampleRepository
+and an in-memory synthetic adapter, enabled only outside profile `private`.
+`backend/docs/integrations.md` lists capability/input/output/state only.
+No actual client service names, hosts/paths, upstream contracts or credentials
+belong here, in generated output or in delivery evidence, even in a private fork.
+
+Setup and the example ignore files protect `private/` and
+`application-private.yaml`. Only the operator's ignored files contain actual
+details; never force-add them or put them in distributable resources. An approved
+private fork supplies the private adapter wiring and external
+`private/application-private.yaml`, then explicitly activates:
+
+```bash
+SPRING_PROFILES_ACTIVE=private SPRING_CONFIG_ADDITIONAL_LOCATION=file:./private/ ./mvnw spring-boot:run
+```
+
+The public sample intentionally fails without private wiring/configuration:
+it cannot silently fall back to the mock. Frontend never gets these details.
+
+Run `node <harness>/gates/sensitive-data.mjs` in each repo (included in both stack
+runners; standalone also works for the optional contracts repo). It scans Git
+index and working/nonignored new text, rejects private tracked files and flags
+internal host/network, authentication-path and credential patterns. Optional
+ignored `private/denylist.txt` holds one sensitive literal per line (`#` comments),
+matched case-insensitively. Never include actual terms in reports/fixtures.
+Findings redact values; binary files are explicitly not checked.
+
+Record `sensitiveIntegrations.status: go` and command/log + generic-port/mock/
+private-ignore evidence before review, independent `.review` verification before
+delivery. Do not copy private details into those fields. The **heuristic is not
+DLP proof**: history, generated artifacts, binary content, unknown public-looking
+hosts/names/schemas and encodings require manual review; CI needs a privately
+supplied denylist. The standard templates start pending, not automatically
+approved. See POLICY for full limits and incident handling.
+
 ## OBSERVABILITY (mandatory in both samples)
 
 Backends include Boot 4 Actuator, Micrometer + OpenTelemetry/OTLP, structured JSON

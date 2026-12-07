@@ -19,6 +19,16 @@ Record `observability` status/evidence/signals/privacy before review and
 independent `.review` evidence before delivery; missing/failing evidence blocks
 the driver. The lexical gate is not proof of live propagation/export or privacy.
 
+Sensitive-integrations is mandatory too: generic capability ports + mock
+adapters, capability/input/output/state-only `backend/docs/integrations.md`,
+no real integration names/hosts/paths/upstream contracts/credentials in tracked
+or generated material (including private forks). The operator keeps real details
+only in ignored private/ and external application-private.yaml, with explicit
+profile private; mocks are disabled then and absent private wiring fails startup.
+Both gates include sensitive-data; record `sensitiveIntegrations` status/evidence
+before review and independent `.review` before delivery. See the [shared private
+configuration instructions and heuristic limits](../README.md#sensitive-integrations-mandatory).
+
 | Folder | What it is |
 | --- | --- |
 | `backend/openapi/` | Hand-written OpenAPI, one file per Modulith module. |

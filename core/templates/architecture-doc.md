@@ -42,6 +42,11 @@ Authentication (backend BFF, session cookie), authorisation, sensitive data.
 
 ## 7. Cross-cutting
 Internationalisation, logging and tracing, error model, versioning of contracts.
+Apply mandatory OBSERVABILITY and sensitive-integrations from POLICY. Describe
+generic capability ports + mock adapters only; keep `docs/integrations.md` to
+capability/input/output/state. Real integration names/hosts/paths/contracts and
+credentials stay only in ignored private configuration, never in this document,
+diagrams or generated artifacts.
 
 ## 8. Non-functional requirements
 | Quality | Target | How verified |

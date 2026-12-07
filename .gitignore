@@ -4,3 +4,5 @@ target/
 dist/
 .angular/
 .local-private/
+private/
+application-private.yaml

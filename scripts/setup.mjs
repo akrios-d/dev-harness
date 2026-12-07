@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copilotAgents, devinPrompt, installSkills, writeAll } from './lib/adapters.mjs';
@@ -15,6 +15,18 @@ if (!parsed) {
 const { target, stack, contractsMode } = parsed;
 const root = resolve(target);
 if (!existsSync(root)) { console.error(`not found: ${target}`); process.exit(1); }
+
+const ignoreFile = join(root, '.gitignore');
+const ignoreStat = lstatSync(ignoreFile, { throwIfNoEntry: false });
+if (ignoreStat?.isSymbolicLink()) {
+  console.error('Refusing to overwrite a symlinked .gitignore; create a regular project-local ignore file first.');
+  process.exit(1);
+}
+const ignores = ignoreStat ? readFileSync(ignoreFile, 'utf8') : '';
+const privateIgnores = '# Harness: sensitive integrations stay local\nprivate/\napplication-private.yaml\n';
+if (!ignores.endsWith(privateIgnores)) {
+  writeFileSync(ignoreFile, ignores + (ignores && !ignores.endsWith('\n') ? '\n' : '') + privateIgnores);
+}
 
 const dir = join(root, '.harness');
 mkdirSync(join(dir, 'runs'), { recursive: true });

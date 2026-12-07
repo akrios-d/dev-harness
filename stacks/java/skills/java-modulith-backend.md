@@ -41,6 +41,11 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
   Create a sub-package only when it holds real code. Do not create the four packages up front, empty layers or pass-through services. Introduce interfaces at the mandatory business boundaries above, not for every helper or entity.
 - Keep mutable state and its locking inside one class of one module (for example a store or process aggregate); expose immutable snapshots or records at the module boundary.
 
+## Sensitive integrations (mandatory)
+- Define generic outbound capability I* ports with mock adapters and synthetic data; never import real upstream contracts or name real services/endpoints/hosts in tracked/generated code, OpenAPI or docs, including private forks. `docs/integrations.md` contains only capability/input/output/state.
+- Keep actual names/hosts/paths/contracts/credentials in Git-ignored private/ files, including private/application-private.yaml. Explicitly activate profile private and use external configuration (`SPRING_CONFIG_ADDITIONAL_LOCATION=file:./private/`); do not put private resources in the distributable jar. Setup adds private/ and application-private.yaml ignores but does not create real configuration. The approved private fork supplies private wiring; mocks use `@Profile("!private")`, so absent real wiring fails startup, not a mock fallback.
+- Run sensitive-data (normal Java gates too) and record `sensitiveIntegrations` status/evidence before review/delivery, plus distinct `.review` before delivery. Use ignored private/denylist.txt for known sensitive literals, never expose its contents in reports. This lexical check cannot prove safety of history, binaries, generated artifacts or unspecified names; independently inspect them.
+
 ## Domain vs generated HTTP DTOs
 - The OpenAPI contract produces DTOs for the HTTP boundary only. Controllers (in `web`) map DTO to domain and back, with a small mapper. Domain and application code never import generated types.
 - Never edit generated DTOs; change the contract and regenerate. Generated code lives in `target/`, not in `src/` (gate `no-generated-in-src`).

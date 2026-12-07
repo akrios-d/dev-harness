@@ -73,6 +73,30 @@ review duties. Rerun setup to refresh existing adapter instructions.
 4. **In parallel**: backend module and frontend using the same approved contract version.
 5. **Gates, review, delivery** per repository. Humans commit and merge.
 
+## Sensitive integrations (mandatory)
+
+Real client integration names, hosts/endpoints, upstream contracts and credentials
+must never enter this harness or tracked/generated projects, including private
+forks. Model generic capability ports with mock adapters; keep
+`docs/integrations.md` to capability/input/output/state only. Real details live
+only in ignored `private/` files and external `application-private.yaml`, using
+the explicitly activated `private` profile. Setup installs both ignore rules;
+it never seeds real data. Do not package private files or send them to the
+frontend. The examples disable mocks under `private` and fail without approved
+private wiring, rather than silently using synthetic data.
+
+Both runners include `sensitive-data`; standalone:
+`node <harness>/gates/sensitive-data.mjs`. It scans Git-index and working text,
+including nonignored new files, for internal host/network patterns,
+authentication paths, literal credentials and optional local denylist terms
+(`private/denylist.txt`, ignored). Values are redacted in findings. Record
+`sensitiveIntegrations` status/evidence before review and independent `.review`
+evidence before delivery; missing/failing evidence blocks the driver.
+**Heuristic only:** not Git-history/binary inspection or proof that names,
+schemas, encoded data or unknown hosts are safe. Synthetic/loopback/public
+documentation examples are permitted; nontext artifacts need manual review.
+See POLICY for external private-profile setup, incident handling and limits.
+
 ## Try it now
 
 Start with `examples/two-repo/`: create only `backend` and `frontend` repositories from those folders. `examples/contracts`, `examples/backend` and `examples/frontend` demonstrate the optional three-repo layout. See `examples/README.md`.

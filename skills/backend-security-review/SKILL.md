@@ -120,7 +120,7 @@ Not a finding: obvious placeholders (`changeme`, `xxx`, `your-key-here`, `exampl
 - **Path traversal**: file paths built from input (`open(base + name)`, `path.join(dir, req.params.file)`, `sendFile`, `new File(dir, name)`) without resolving the path and checking it stays inside the allowed folder. Also archive extraction without checking entry names (zip slip).
 - **File upload**: no size limit, type checked only by extension or client header, saved under the web root, saved with the user's file name.
 - **Unsafe deserialization** of untrusted data: `pickle.loads`, `yaml.load` without SafeLoader, `marshal`, Java `ObjectInputStream.readObject`, `unserialize(` (PHP), `BinaryFormatter`, `Marshal.load` (Ruby), Jackson default typing enabled.
-- **SSRF**: the server fetches a URL or host that comes from input (`requests.get(url)`, `fetch(url)`, `http.Get(url)`, image/PDF/webhook fetchers) without an allow-list and without blocking internal addresses (`127.0.0.1`, `localhost`, `10.`, `172.16-31.`, `192.168.`, `169.254.169.254`, IPv6 local).
+- **SSRF**: the server fetches a URL or host that comes from input (`requests.get(url)`, `fetch(url)`, `http.Get(url)`, image/PDF/webhook fetchers) without an allow-list and without blocking loopback, RFC1918 private, link-local/metadata and IPv6 local addresses.
 - **XXE**: XML parsers with external entities or DTDs enabled on untrusted XML.
 - **Open redirect**: redirect target taken from input without an allow-list.
 - Missing input validation on entry points (no schema, no type/length/range checks) where it leads to one of the problems in this document.

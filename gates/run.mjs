@@ -13,6 +13,7 @@ import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
 import { checkSpringConfigYaml, checkSpringConfigYamlEvidence } from './spring-config-yaml.mjs';
 import { checkObservability, checkObservabilityEvidence } from './observability.mjs';
+import { checkSensitiveData, checkSensitiveIntegrationsEvidence } from './sensitive-data.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
 
@@ -77,7 +78,10 @@ if (stack === 'java') {
 
 if (usFile) results.push(checkAcCoverage(root, usFile));
 results.push(checkObservability(root, stack));
+results.push(checkSensitiveData(root));
 const recordIdx = args.indexOf('--record');
+if (recordIdx >= 0) results.push(checkSensitiveIntegrationsEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
+else console.log('PENDING sensitive-integrations-evidence: pass --record <run-record.json> before Ready for Review');
 if (recordIdx >= 0) results.push(checkObservabilityEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
 else console.log('PENDING observability-evidence: pass --record <run-record.json> before Ready for Review');
 if (recordIdx >= 0) results.push(checkCodingGuidelines(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8')),
@@ -99,6 +103,7 @@ if (messageIdx >= 0) results.push(checkConventionalCommit(readFileSync(args[mess
 for (const r of results) {
   console.log(`${r.status === 'not-applicable' ? 'NOT-APPLICABLE' : r.ok ? 'PASS' : 'FAIL'} ${r.name}`);
   for (const finding of r.findings ?? []) console.error(finding);
+  for (const warning of r.notChecked ?? []) console.log(`NOT-CHECKED ${warning}`);
   for (const file of r.notApplicable ?? []) console.log(`NOT-APPLICABLE ${r.name}: ${file} (${r.name === 'socket-pattern' ? 'non-screen component' : 'no business boundary'})`);
 }
 process.exit(results.every((r) => r.ok) ? 0 : 1);

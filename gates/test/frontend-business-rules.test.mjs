@@ -11,6 +11,8 @@ const harness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function project(t, files) {
   const root = mkdtempSync(join(tmpdir(), 'frontend-rules-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  spawnSync('git', ['init', '-q', root]);
+  writeFileSync(join(root, '.gitignore'), 'node_modules/\nprivate/\napplication-private.yaml\n');
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(join(root, file, '..'), { recursive: true });
     writeFileSync(join(root, file), text);
@@ -142,6 +144,7 @@ test('CLI reports pass/fail; runner enforces actual code and recorded evidence i
     acCoverage: { 'AC-01': { status: 'go', tests: ['display total'] } },
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved example.yaml v1.0.0' },
     observability: { status: 'go', evidence: 'observability: PASS log', signals: 'runtime checks log', privacy: 'payload inspection log' },
+    sensitiveIntegrations: { status: 'go', evidence: 'sensitive-data PASS log; generic ports/mocks/private ignores verified' },
   };
   const run = (mode) => spawnSync(process.execPath, [join(harness, 'gates/run.mjs'),
     '--stack', 'angular', '--contracts-mode', mode, '--record', 'run.json'], { cwd: root, encoding: 'utf8' });
@@ -150,6 +153,10 @@ test('CLI reports pass/fail; runner enforces actual code and recorded evidence i
     const result = run(mode);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PASS frontend-business-rules-evidence/);
+    writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, sensitiveIntegrations: undefined }));
+    const missingSensitive = run(mode);
+    assert.equal(missingSensitive.status, 1);
+    assert.match(missingSensitive.stdout, /FAIL sensitive-integrations-evidence/);
     writeFileSync(join(root, 'run.json'), JSON.stringify({ ...record, observability: undefined }));
     const missingObservability = run(mode);
     assert.equal(missingObservability.status, 1);

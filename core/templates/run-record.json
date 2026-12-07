@@ -37,6 +37,11 @@
     "privacy": "",
     "review": { "status": "pending", "evidence": "" }
   },
+  "sensitiveIntegrations": {
+    "status": "pending",
+    "evidence": "",
+    "review": { "status": "pending", "evidence": "" }
+  },
   "frontendBusinessRules": {
     "status": "pending",
     "evidence": "",

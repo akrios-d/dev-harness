@@ -1,4 +1,6 @@
 target/
 node_modules/
+private/
+application-private.yaml
 ts/
 .DS_Store
