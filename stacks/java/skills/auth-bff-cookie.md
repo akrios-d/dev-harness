@@ -11,5 +11,5 @@ description: Add authentication to the Boot 4 backend as a BFF with OAuth2 login
 - Behind a proxy set `server.forward-headers-strategy=framework` so redirect URIs use the public scheme and host.
 - PKCE and provider settings configurable per environment (some IdPs reject unexpected PKCE params); log at DEBUG temporarily when the IdP returns `invalid_request`.
 - Never commit client secrets; load them from the environment or a secret store, and rotate any that were exposed.
-- Keep the OpenAPI `cookieAuth` scheme in `contracts` in sync with the behaviour.
+- Keep the OpenAPI `cookieAuth` scheme in backend `openapi/` (or the alternative `contracts` repo) in sync with the behaviour.
 - Test: unauthenticated 401, authenticated 200, CSRF required on mutating requests.

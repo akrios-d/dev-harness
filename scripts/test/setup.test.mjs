@@ -9,8 +9,9 @@ import { parseSetupArgs } from '../lib/setup-args.mjs';
 import { copilotAgents, devinPrompt, installSkills } from '../lib/adapters.mjs';
 import { moduleNames, buildIndex } from '../../examples/two-repo/backend/contracts-ts/generate.mjs';
 
-test('setup args: contracts mode defaults to repo and is validated', () => {
-  assert.deepEqual(parseSetupArgs(['p', '--stack', 'java']), { target: 'p', stack: 'java', contractsMode: 'repo' });
+test('setup args: contracts mode defaults to backend and is validated', () => {
+  assert.deepEqual(parseSetupArgs(['p', '--stack', 'java']), { target: 'p', stack: 'java', contractsMode: 'backend' });
+  assert.equal(parseSetupArgs(['p', '--stack', 'angular', '--contracts', 'repo']).contractsMode, 'repo');
   assert.equal(parseSetupArgs(['p', '--stack', 'angular', '--contracts', 'backend']).contractsMode, 'backend');
   assert.equal(parseSetupArgs(['p', '--stack', 'java', '--contracts', 'x']), null);
   assert.equal(parseSetupArgs(['p', '--stack', 'ruby']), null);
@@ -18,9 +19,11 @@ test('setup args: contracts mode defaults to repo and is validated', () => {
 
 test('adapters mention the backend-owned contract only in backend mode', () => {
   assert.match(copilotAgents('/h', 'java', 'backend')['.github/agents/analyst.agent.md'], /backend repo \(openapi\/ and docs\/\)/);
-  assert.match(copilotAgents('/h', 'java')['.github/agents/analyst.agent.md'], /contracts repo/);
+  assert.match(copilotAgents('/h', 'java', 'repo')['.github/agents/analyst.agent.md'], /contracts repo/);
+  assert.match(copilotAgents('/h', 'java')['.github/agents/analyst.agent.md'], /backend repo/);
   assert.match(devinPrompt('/h', 'angular', 'backend'), /backend-owned/);
-  assert.match(devinPrompt('/h', 'angular'), /Pin to the contract version/);
+  assert.match(devinPrompt('/h', 'angular', 'repo'), /Pin to the contract version/);
+  assert.match(devinPrompt('/h', 'angular'), /backend-owned/);
 });
 
 test('both adapters and layouts mandate backend business ownership and Angular evidence/reviewer duties', () => {

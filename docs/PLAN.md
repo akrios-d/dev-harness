@@ -2,9 +2,9 @@
 
 ## Decisions
 - Java 21, Spring Boot 4, Maven wrapper, Spring Modulith (monolith first).
-- Four repos: `contracts`, `backend`, `frontend`, `harness`.
+- Recommended: two application repos, `backend` (owns `openapi/` and `docs/`) and `frontend`; `harness` is shared tooling, not an application repo.
 - Spec-first: model (OpenAPI + functional design) is a prerequisite; then backend and frontend in parallel.
-- Contracts CI publishes Java DTOs (Maven artifact) and TS client (npm package), plus Prism mocks.
+- Backend Maven generates Java DTOs and the TS client into `target/`. Alternative: a third `contracts` repo owns the model and its CI publishes versioned Maven/npm artifacts and Prism mocks (`--contracts repo` on both stacks).
 - Design System: later, from the client. Visual gates out of v1; accessibility lint and UI rules apply now.
 - i18n (Transloco) from day one; auth, if needed, is a backend BFF with a session cookie.
 - Jira: manual level 1 in v1; native Devin or scripted sync to be evaluated.

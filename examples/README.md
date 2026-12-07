@@ -1,6 +1,10 @@
 # Example (clone and try)
 
 A tiny end-to-end sample of the flow: `US-EXAMPLE` -> contract -> backend and frontend.
+**Start with [two-repo/](two-repo/README.md) (recommended/default)**: backend owns
+`openapi/` and `docs/`; Maven generates Java DTOs and the TypeScript client.
+The three sibling folders below are the explicit **three-repo alternative**,
+not the default. The shared harness is outside the application-repo count.
 
 Both variants implement mandatory Socket Pattern: Angular sibling contracts + component-scoped viewmodel + delegating page; Java module-root inbound port + pure use case + internal repository port + adapter. Coding-guidelines evidence is recorded separately before review (`--record`); successful build gates do not approve stories or commits.
 
@@ -14,7 +18,7 @@ Both backends use `src/main/resources/application.yaml` (`server.port: 8089`). C
 | `backend/` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Serves `GET /examples/{id}` on port 8089. Module layout: public API at the root, `web` internals. |
 | `frontend/` | Angular 21, Transloco (en/pt), generated types, accessibility lint. Dev server proxies `/examples` to the backend. |
 
-## Try it
+## Try the three-repo alternative
 
 ```bash
 # 1. Contract: lint, generate TS types, build and install the Java DTO jar locally
@@ -34,11 +38,11 @@ cd frontend && npm install && node ../../gates/run.mjs --stack angular --us ../c
 node ../scripts/next.mjs US-EXAMPLE --contracts contracts
 ```
 
-## Two-repo variant
+## Recommended two-repo sample
 
 `two-repo/` is the same story without a contracts repo: `backend/openapi` + `backend/docs` own the contract and Maven generates the DTOs and the TypeScript package. See `two-repo/README.md`.
 
 Link a project to the harness (Copilot agents, Devin prompt, gates launcher):
-`node ../scripts/setup.mjs backend --stack java`.
+`node ../scripts/setup.mjs backend --stack java --contracts repo` (and `--contracts repo` for the alternative frontend).
 
 Note: `node_modules`, `target` and `dist` are not committed; the first run installs them.

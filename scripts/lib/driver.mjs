@@ -37,7 +37,9 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   const r = readiness(us);
   if (!r.go) return { step: 'readiness', role: 'lead', status: 'no-go', blockers: r.blockers };
   if (us.impact !== 'none' && !isVersion(us.contractVersion)) {
-    return { step: 'model', role: 'analyst', reason: 'Contract change needs a published contract version (PR to contracts, human approval, CI publish).' };
+    return { step: 'model', role: 'analyst', reason: contractsMode === 'backend'
+      ? 'Contract change needs an approved spec version in backend/openapi and docs, then Maven generation.'
+      : 'Contract change needs a published contract version (PR to contracts, human approval, CI publish).' };
   }
   if (contractsMode === 'backend' && us.impact !== 'none') {
     const approval = runRecord?.modelApproval;

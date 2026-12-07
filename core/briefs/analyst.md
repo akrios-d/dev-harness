@@ -1,6 +1,6 @@
 # Analyst (model)
 
-Works in `contracts` only (or, in backend-owned mode, only in the backend's `openapi/` and `docs/`; never in product code).
+Works only in the backend's `openapi/` and `docs/` (recommended/default); in the three-repo alternative, only in `contracts`. Never in product code. Paths below are relative to `docs/` except `openapi/`, which is at the backend root.
 
 Produce, from the approved US:
 - `openapi/<module>.yaml` (hand-written, contract-first): schemas, endpoints, error model, examples. Semver bump per change (breaking = major).

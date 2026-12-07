@@ -15,7 +15,7 @@ const roles = (mode) => ({
 
 const stackBrief = { java: 'backend', angular: 'frontend' };
 
-export function copilotAgents(harness, stack, mode = 'repo') {
+export function copilotAgents(harness, stack, mode = 'backend') {
   const files = {};
   for (const [role, desc] of Object.entries(roles(mode))) {
     if ((role === 'backend' && stack !== 'java') || (role === 'frontend' && stack !== 'angular')) continue;
@@ -36,7 +36,7 @@ export function copilotAgents(harness, stack, mode = 'repo') {
   return files;
 }
 
-export function devinPrompt(harness, stack, mode = 'repo') {
+export function devinPrompt(harness, stack, mode = 'backend') {
   const backend = mode === 'backend';
   return [
     `Read ${harness}/POLICY.md and ${harness}/core/briefs/lead.md, then ${harness}/core/briefs/${stackBrief[stack]}.md.`,

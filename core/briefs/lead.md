@@ -3,7 +3,7 @@
 Orchestrates one US. Never writes product code.
 
 1. Run the readiness check (see `readiness.md`). No GO -> stop and list blockers.
-2. Hand to Analyst to produce the model in `contracts` (spec + functional design + ADR if needed). Wait for human approval and a published contract version. In backend-owned mode the model is a PR to the backend (`openapi/`, `docs/`) and the version is the one in the spec; no publication step.
+2. Hand to Analyst to produce the model in backend `openapi/` and `docs/` (recommended/default: spec + functional design + ADR if needed). Wait for human approval of the spec version, then Maven generation; no publication step. In the three-repo alternative, model changes go to `contracts`; wait for approval and CI publication.
 3. Start Backend and Frontend in parallel, each pinned to that contract version.
 4. Run gates per repo (`node .harness/gates.mjs --us <US.md> --record <run-record.json>`). Fix or report; never mark done on a red gate or pending mandatory conformity evidence.
 5. Reviewer (different context from the author), then Delivery.

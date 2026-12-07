@@ -5,8 +5,9 @@
 - The hand-written OpenAPI spec is the contract source. Code conforms to the spec, never the reverse (contract-first; no OpenAPI generated from controllers, and no generated controllers unless an ADR decides it).
 - Architecture decisions live in `architecture/adr/`.
 - Where they live depends on the contracts mode (chosen per project, recorded by `setup.mjs --contracts`):
-  - `repo` (default): a separate `contracts` repo holds `openapi/`, `functional/`, `architecture/`; CI publishes the Java DTO artifact and the npm package. Use when teams or release cadences are independent.
-  - `backend`: two repos. The `backend` repo owns `openapi/*.yaml` (hand-written), `docs/functional/`, `docs/architecture/`. Maven (`./mvnw generate-sources`) generates the Java DTOs and the `@team/contracts` TypeScript package into `target/`; the frontend consumes that package. Generated code is never committed or edited.
+  - `backend` (recommended/default): two application repos, backend + frontend. The `backend` repo owns `openapi/*.yaml` (hand-written), `docs/functional/`, `docs/architecture/`. Maven (`./mvnw generate-sources`) generates the Java DTOs into `target/generated-sources` and the `@team/contracts` TypeScript package into `target/generated-clients/typescript`; the frontend consumes only that generated client. Generated code is never committed or edited.
+  - `repo` (explicit alternative): three application repos. A separate `contracts` repo holds `openapi/`, `functional/`, `architecture/`; its CI publishes the Java DTO artifact and the npm package. Choose `--contracts repo` on both stacks when teams or release cadences are independent.
+- The harness is shared tooling, outside the two/three application-repo count. Existing recorded contracts modes are not silently migrated.
 - In both modes the contract change is approved by a human before backend and frontend start.
 - The backend-owned driver requires `modelApproval` in the run-record (`status: go`, `approvedBy`, `evidence`) for a new/changed contract. A version number alone is not approval; these fields record an actual human decision, never one inferred or granted by the agent.
 

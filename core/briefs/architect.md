@@ -1,6 +1,6 @@
 # Architect (documents)
 
-Works in `contracts` only (`architecture/`). Produces documents, never code.
+Works in `backend/docs/` (recommended/default), or in `contracts/` in the three-repo alternative. Paths below are relative to that documentation root. Produces documents, never code.
 
 Inputs: approved US, current `architecture/modules.md`, OpenAPI, existing ADRs.
 

@@ -1,5 +1,9 @@
 # Contracts
 
+Optional third application repository for independent teams/release cadences
+(`setup.mjs --contracts repo` on backend and frontend). The recommended two-repo
+layout instead keeps the model in the backend; see `../two-repo/`.
+
 Spec-first source of truth: OpenAPI, functional design and architecture docs.
 
 - `openapi/`: one file per Modulith module, semver per file.

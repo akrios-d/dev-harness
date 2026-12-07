@@ -1,9 +1,10 @@
 # Team Harness (Angular + Java)
 
 Shared base for AI-assisted delivery with GitHub Copilot and Devin.
-Spec-first: the OpenAPI contract and functional design live in `contracts`;
-`backend` (Java 21, Spring Boot 4, Maven, Spring Modulith) and `frontend` (Angular)
-consume what `contracts` publishes. `contracts` can be a separate repo (default) or live inside `backend` (two-repo mode, see below).
+Spec-first, with **two application repositories (recommended/default)**: `backend`
+owns the hand-written OpenAPI contract and functional/architecture docs; Maven
+generates Java DTOs and the TypeScript client consumed by `frontend`.
+A separate `contracts` repository is an explicit three-repo alternative.
 
 > Status: v0.1 draft. The Devin adapter is unvalidated until a pilot run.
 
@@ -13,14 +14,13 @@ consume what `contracts` publishes. `contracts` can be a separate repo (default)
 
 **Spring configuration (mandatory):** ALWAYS `application.yaml`, with `application-<profile>.yaml` for profiles/tests; never `application*.properties` or `.yml`. Java gates include `spring-config-yaml`, a dependency-free filename check under `src/main/resources` and `src/test/resources` (including modules/nested folders). Run it directly with `node <harness>/gates/spring-config-yaml.mjs` from the backend root. Record `springConfigYaml` (`status: go`, command/log in `evidence`) before backend review/delivery; missing/failing evidence blocks the driver. YAML syntax, imports and runtime behavior remain build/test/reviewer duties. Both examples retain port 8089 in YAML.
 
-## Repositories
+## Repositories (recommended two-repo architecture)
 
 | Repo | Purpose |
 | --- | --- |
-| `contracts` | OpenAPI, functional design, architecture docs (ADR, C4). CI publishes Java DTOs (Maven) and the TypeScript client (npm). |
-| `backend` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. |
+| `backend` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Owns `openapi/*.yaml`, `docs/functional/` and `docs/architecture/` (ADR, C4). Maven generates Java DTOs and `@team/contracts` in `target/`. All business rules live here. |
 | `frontend` | Angular 21 (pinned). Uses only the generated client. |
-| `harness` (this repo) | Policy, briefs, skills, gates, adapters. Projects link via a `.harness/` launcher. |
+| `harness` (this tooling repo, not an application repo) | Shared policy, briefs, skills, gates, adapters. Both application repos link via a `.harness/` launcher. |
 
 ### Two-repo mode (backend-owned contract)
 
@@ -31,23 +31,33 @@ Contract-first without a third repo. The `backend` repo owns the hand-written `o
 | Java DTOs (per module, in `<module>.web.dto`) | `backend/target/generated-sources` | `openapi-generator-maven-plugin` |
 | `@team/contracts` TypeScript package | `backend/target/generated-clients/typescript` | `exec-maven-plugin` runs `contracts-ts/generate.mjs` (openapi-typescript; needs node/npm; `-Dcontracts.ts.skip=true` for Java-only builds) |
 
-Frontend: `"@team/contracts": "file:../backend/target/generated-clients/typescript"`; `npm run generate:contracts` runs the backend `./mvnw generate-sources`, then `npm install`. `mvn clean` removes the package until regenerated. Link with `node scripts/setup.mjs <path> --stack java|angular --contracts backend`; the driver reads the story with `--contracts <backend>/docs`. The separate-contracts-repo mode is unchanged. Working sample: `examples/two-repo/`.
+Frontend: `"@team/contracts": "file:../backend/target/generated-clients/typescript"`; `npm run generate:contracts` runs the backend `./mvnw generate-sources`; then run `npm install`. `mvn clean` removes the package until regenerated. Link with `node scripts/setup.mjs <path> --stack java|angular` (`--contracts backend` is the default); the driver reads the story with `--contracts <backend>/docs`. Working sample: `examples/two-repo/`.
+
+### Alternative: three application repositories
+
+Choose `--contracts repo` explicitly on **both** application repos when independent
+teams or release cadences justify it. Only in this layout does `contracts` exist:
+it owns `openapi/`, `functional/` and `architecture/`; its CI publishes the Maven
+Java DTO artifact and npm TypeScript client. Backend and frontend pin the approved
+contract version. The harness is still shared tooling, not a fourth application
+repo. Working sample: `examples/contracts`, `examples/backend`, `examples/frontend`.
+Existing `.harness/install.json` mode selections are preserved until setup is rerun.
 
 ## Flow per user story
 
 1. **Readiness**: DoR gate on the approved US and ACs.
-2. **Model** (prerequisite): PR to `contracts` (or, in two-repo mode, to `backend`'s `openapi/` and `docs/`) with OpenAPI, functional design and ADR if needed. Human approval.
-3. **Publish**: contracts CI releases DTOs + TS client with a new version (two-repo mode: Maven generates them from the approved spec; no publication step).
-4. **In parallel**: backend module and frontend, each bumping to that contract version.
+2. **Model** (prerequisite): change `backend/openapi/` and `backend/docs/` with OpenAPI, functional design and ADR if needed. Human approval before implementation.
+3. **Generate**: backend Maven generates DTOs + TS client from the approved spec version; no separate publication step. In the three-repo alternative, model changes go to `contracts` and its CI publishes versioned artifacts.
+4. **In parallel**: backend module and frontend using the same approved contract version.
 5. **Gates, review, delivery** per repository. Humans commit and merge.
 
 ## Try it now
 
-`examples/` has a working contracts, backend and frontend sample, and `examples/two-repo/` the same flow with only backend and frontend. See `examples/README.md`. For real projects, create the `contracts`, `backend` and `frontend` repositories from these folders (the `contracts` folder is the template for the contracts repo).
+Start with `examples/two-repo/`: create only `backend` and `frontend` repositories from those folders. `examples/contracts`, `examples/backend` and `examples/frontend` demonstrate the optional three-repo layout. See `examples/README.md`.
 
 ## Layout
 
-- `examples/`: runnable samples (contracts, backend, frontend; `two-repo/` for backend-owned contracts).
+- `examples/`: recommended `two-repo/` sample and alternative separate-contracts sample.
 - `core/`: briefs per role (incl. `architect` for architecture docs), templates (handoff, run-record, finding, architecture-doc).
 - `stacks/java`, `stacks/angular`: stack skills; `stacks/angular/design-system/` is empty until the client provides it.
 - `skills/`: curated generic skills (coding, commits, PR, review, conflicts, security, e2e, requirements, socket-pattern). Refresh with `node scripts/sync-skills.mjs <source-skills-dir>`. Stack skills for Java and Angular are in `stacks/`.
@@ -61,7 +71,7 @@ Frontend: `"@team/contracts": "file:../backend/target/generated-clients/typescri
 ```bash
 node scripts/setup.mjs /path/to/backend  --stack java
 node scripts/setup.mjs /path/to/frontend --stack angular
-# two-repo mode (backend owns the contract): add --contracts backend to both
+# default: backend owns the contract; alternative: add --contracts repo to both
 node .harness/gates.mjs              # run from the project root
 ```
 

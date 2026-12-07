@@ -1,6 +1,7 @@
 # Two-repo example (backend-owned contract)
 
-Same `US-EXAMPLE` flow as `../`, without a contracts repo. Contract-first: `backend/openapi/example.yaml` is hand-written; nothing is generated from controllers.
+Recommended/default architecture: only backend and frontend application repos.
+Same `US-EXAMPLE` flow as the three-repo alternative in `../`, without a contracts repo. Contract-first: `backend/openapi/example.yaml` is hand-written; nothing is generated from controllers. The harness is shared tooling, not a third application repo.
 
 Socket Pattern is mandatory on both stacks: Java root `IExamples`, pure use case and internal repository port/adapter; Angular contracts, component-scoped viewmodel and delegating page. Coding-guidelines/authorized Conventional Commits evidence follows the same policy as the three-repo variant.
 
