@@ -37,7 +37,8 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
   - `web`: controllers, request/response mapping, HTTP error handling.
   - `application`: use-case orchestration, transactions, event publishing.
   - `domain`: entities, value objects, domain rules, pricing/calculation logic.
-  - `infrastructure`: persistence, in-memory stores, seed data, configuration properties, external clients.
+  - `infrastructure`: persistence, configuration properties, external clients (real adapters only).
+  - `infrastructure/seed` and `infrastructure/mock` (MANDATORY when present): demo/seed data and mock adapters live here, never mixed with real adapters. Name them `Demo*`/`Mock*`/`Fake*`/`InMemory*`/`*Seed`; annotate each with an explicit `@Profile` (e.g. `!private` or `seed`) selected through `application*.yaml`, never always-on. Gate `seed-mock-separation` flags such classes elsewhere (name-based, lexical).
   Create a sub-package only when it holds real code. Do not create the four packages up front, empty layers or pass-through services. Introduce interfaces at the mandatory business boundaries above, not for every helper or entity.
 - Keep mutable state and its locking inside one class of one module (for example a store or process aggregate); expose immutable snapshots or records at the module boundary.
 
@@ -62,4 +63,4 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
 - Do not widen visibility to make a move compile; fix the dependency direction instead (internals may depend on the root, never the root on internals' web layer).
 
 ## Example
-`examples/backend` and `examples/two-repo/backend` show the shape: `example/IExamples` (public inbound API), `example/ExampleEntry` (domain model), `application/FindExampleUseCase`, `application/port/IExampleRepository`, `infrastructure/InMemoryExampleAdapter` + configuration, `web` (controller + mapper, package-private).
+`examples/backend` and `examples/two-repo/backend` show the shape: `example/IExamples` (public inbound API), `example/ExampleEntry` (domain model), `application/FindExampleUseCase`, `application/port/IExampleRepository`, `infrastructure/mock/MockExampleAdapter` + `infrastructure/seed/ExampleSeed` + configuration, `web` (controller + mapper, package-private).

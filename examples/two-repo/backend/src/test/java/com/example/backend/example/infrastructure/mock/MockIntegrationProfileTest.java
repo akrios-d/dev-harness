@@ -1,4 +1,4 @@
-package com.example.backend.example.infrastructure;
+package com.example.backend.example.infrastructure.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,7 +8,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class MockIntegrationProfileTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-        .withUserConfiguration(InMemoryExampleAdapter.class);
+        .withUserConfiguration(MockExampleAdapter.class);
 
     @Test
     void defaultUsesSyntheticAdapterButPrivateCannotFallBackToMock() {

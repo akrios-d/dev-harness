@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { walk, read } from './lib.mjs';
 
@@ -106,6 +106,10 @@ export function checkSocketPattern(root) {
     const contracts = `${stem}.contracts.ts`;
     const vm = `${stem}.viewmodel.ts`;
     const fail = (reason) => findings.push(`${label}: ${reason}`);
+    const screen = basename(stem);
+    if (basename(dirname(file)) !== screen) {
+      fail(`flat layout is a failure: each screen lives in its own folder (move to ${screen}/${basename(file)} with its sibling contracts, viewmodel and template)`);
+    }
     if (!existsSync(contracts) || !existsSync(vm)) {
       fail(`requires sibling ${relative(dirname(file), contracts)} and ${relative(dirname(file), vm)}`);
     } else {

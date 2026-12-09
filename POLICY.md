@@ -65,6 +65,7 @@
 
 ## Modulith
 - One top-level package per business module (not per screen); public API at the module root, internals in sub-packages grouped by responsibility only when needed (`web`, `application`, `domain`, `infrastructure`; no mandatory layers or unnecessary interfaces). See `stacks/java/skills/java-modulith-backend.md`.
+- Seed/demo data and mock adapters live in `<module>/infrastructure/seed` and `<module>/infrastructure/mock`, separate from real adapters and activated only by an explicit `@Profile` set in YAML. Gate: `seed-mock-separation`.
 - Domain code never uses generated HTTP DTOs; controllers map at the boundary. Java `public` is not Modulith API: only the module root (or a `@NamedInterface`) is visible to other modules.
 - Cross-module communication through events (`@ApplicationModuleListener`) when possible.
 - Extraction to a microservice requires an ADR with a real reason (scale, deploy cadence, team ownership).

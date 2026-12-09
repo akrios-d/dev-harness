@@ -2,6 +2,8 @@
 
 Every screen follows `skills/socket-pattern/SKILL.md` (MVVM hexagonal), regardless of contracts-repo mode. Setup installs it alongside coding-guidelines and conventional-commit in the project's skill directory.
 
+**Folder per screen (mandatory).** Every screen lives in its own folder named after it, e.g. `pages/orders/orders.{contracts,viewmodel,page}.ts` + `orders.page.html` (plus its spec). Never mix several screens' files in one folder. `socket-pattern` treats the old flat layout (or two screens sharing a folder) as a **failure**, not a warning; migrate by moving the files into `<screen>/` and fixing imports/routes.
+
 | File | Responsibility |
 | --- | --- |
 | `orders.contracts.ts` | Export one non-empty `IModel`, `IView`, `IController`, or a consistent domain prefix (`IOrdersModel`, `IOrdersView`, `IOrdersController`). Inherited ports and nested member types are allowed. |
@@ -57,3 +59,7 @@ Comments/strings, conventional generated directories (`generated`, `api-client`,
 **Limitations:** no type checking, symbol resolution or data-flow analysis. Vocabulary matching can miss unusual names, imported/named constants, nonnumeric/boolean policies, aliases, split/complex expressions, dynamic templates and generated code outside conventional paths. Ambiguous business/presentation names can produce false positives; resolve with clear UI naming or backend ownership, not a local rule exemption. Passing is not semantic proof. The distinct reviewer must inspect all business behavior and trace it to backend enforcement and the approved contract, including heuristic blind spots.
 
 Before review, record `frontendBusinessRules` in the run-record: `status: go`, command/log in `evidence`, approved OpenAPI reference in `contract`. Missing/failing/pending/not-applicable evidence blocks the frontend driver before review/delivery. Normal gates without `--record` report evidence as pending, not approval-ready. Before delivery, the distinct reviewer records `frontendBusinessRules.review` (`status: go`, code/backend/contract evidence of ownership and actual execution). Human model and DoD approvals remain required; neither record proves review occurred.
+
+## Lint
+
+Lint must finish with **0 errors and 0 warnings**; fix code, never suppress rules. `@angular-eslint/use-lifecycle-interface` is enabled explicitly as an error in `eslint.config.js` (`class X implements OnInit` whenever `ngOnInit` etc. is defined); a harness test checks the examples keep it active.

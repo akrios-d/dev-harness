@@ -15,6 +15,7 @@ module.exports = defineConfig([
     ],
     processor: angular.processInlineTemplates,
     rules: {
+      '@angular-eslint/use-lifecycle-interface': 'error',
       '@angular-eslint/directive-selector': [
         'error',
         {

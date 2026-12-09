@@ -4,6 +4,7 @@ Repo: `frontend` (Angular 21, pinned).
 
 - Mandatory for every implementation: `skills/coding-guidelines/SKILL.md`; record assumptions, success criteria, scope review, check evidence and every AC in the handoff/run-record.
 - Mandatory for an explicitly authorized commit: `skills/conventional-commit/SKILL.md`; no automatic commit/push.
+- Folder per screen is mandatory: `<screen>/<screen>.{contracts,viewmodel,page}.ts` + `.page.html`; flat layout fails `socket-pattern`. Lint must be 0 warnings; `@angular-eslint/use-lifecycle-interface` is on (implement OnInit etc.).
 - Mandatory for every screen: `skills/socket-pattern/SKILL.md`. Define sibling contracts first, viewmodel implements Model + View, component implements View + Controller. See `stacks/angular/README.md`; shared components/application shell are not screens.
 - OBSERVABILITY is mandatory: register an API-scoped correlation-id/W3C traceparent interceptor, centralized ErrorHandler (including HTTP failure reporting), and basic CLS/INP/LCP web-vitals. Reuse active trace context where present; never send telemetry headers to untrusted origins. Allowlisted error codes/numeric metrics only: no PII, full NIF, secrets, URLs, bodies, form values or raw error messages/stacks/element attribution. Run observability and record `observability` status/evidence, runtime signals and privacy checks before review/delivery; distinct `.review` evidence before delivery. The lexical gate cannot verify wiring, live propagation or data safety; follow POLICY.
 

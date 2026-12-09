@@ -290,6 +290,7 @@ fun OrdersScreen(vm: OrderViewModel = viewModel()) {
 | Model interface | `IXxxModel` | `IOrderModel` |
 | View interface | `IXxxView` | `IOrderView` |
 | Controller interface | `IXxxController` | `IOrderController` |
+| Screen folder | one folder per screen, siblings inside (`orders/orders.page.ts`); flat layout fails the gate | `pages/orders/` |
 | Contracts file | `xxx.contracts.ts` | `orders.contracts.ts` |
 | ModelView | `XxxViewModel` | `OrderViewModel` |
 | ViewController | `XxxPage` / `XxxScreen` | `OrdersPage` |

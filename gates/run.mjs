@@ -11,6 +11,7 @@ import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
+import { checkSeedMockSeparation } from './seed-mock-separation.mjs';
 import { checkSpringConfigYaml, checkSpringConfigYamlEvidence } from './spring-config-yaml.mjs';
 import { checkObservability, checkObservabilityEvidence } from './observability.mjs';
 import { checkSensitiveData, checkSensitiveIntegrationsEvidence } from './sensitive-data.mjs';
@@ -59,6 +60,7 @@ if (stack === 'java') {
   cmd('mvn verify', './mvnw', ['-B', 'verify']);
   results.push(checkNoCommittedGeneratedJava(root));
   results.push(checkJavaSocketPattern(root));
+  results.push(checkSeedMockSeparation(root));
 } else if (stack === 'angular') {
   if (mode === 'backend') {
     cmd('generate contracts', 'npm', ['run', 'generate:contracts']);
