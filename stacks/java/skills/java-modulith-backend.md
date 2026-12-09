@@ -40,6 +40,7 @@ description: Implement a US in a Spring Boot 4 / Java 21 / Maven Spring Modulith
   - `infrastructure`: persistence, configuration properties, external clients (real adapters only).
   - `infrastructure/seed` and `infrastructure/mock` (MANDATORY when present): demo/seed data and mock adapters live here, never mixed with real adapters. Name them `Demo*`/`Mock*`/`Fake*`/`InMemory*`/`*Seed`; annotate each with an explicit `@Profile` (e.g. `!private` or `seed`) selected through `application*.yaml`, never always-on. Gate `seed-mock-separation` flags such classes elsewhere (name-based, lexical).
   Create a sub-package only when it holds real code. Do not create the four packages up front, empty layers or pass-through services. Introduce interfaces at the mandatory business boundaries above, not for every helper or entity.
+- Tests per module/layer (mandatory, gate `test-presence`): `application` tests with mocked ports (`src/test/java/<module>/application`), `web` MockMvc tests, `domain` tests if the package exists, a Modulith `ApplicationModules.of(...).verify()` test and, when the backend owns the OpenAPI contract, a contract test reading `openapi/*.yaml`. Cover happy/validation/error per user story. Presence is lexical, not proof of quality.
 - Keep mutable state and its locking inside one class of one module (for example a store or process aggregate); expose immutable snapshots or records at the module boundary.
 
 ## Sensitive integrations (mandatory)

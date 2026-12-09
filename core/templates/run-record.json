@@ -30,6 +30,12 @@
   },
   "socketPattern": { "status": "pending", "screens": [], "modules": [], "notApplicable": [], "evidence": "" },
   "springConfigYaml": { "status": "pending", "evidence": "" },
+  "testing": {
+    "status": "pending",
+    "command": "",
+    "result": "",
+    "coverage": { "happy": "", "validation": "", "error": "" }
+  },
   "observability": {
     "status": "pending",
     "evidence": "",

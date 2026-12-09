@@ -63,6 +63,10 @@
 - Declare the cookie security scheme in the OpenAPI spec (`apiKey` in `cookie`) so it is part of the contract.
 - PKCE and client settings are configurable per environment.
 
+## Tests (mandatory)
+- Angular: every screen folder holds `<screen>.viewmodel.spec.ts` and `<screen>.page.spec.ts`. Java: per module, application tests with mocked/faked ports, web tests with MockMvc (+ domain tests when a domain package exists), a Modulith `verify()` test, and (backend-owned contract) a contract test against `openapi/*.yaml`.
+- Each user story needs happy, validation and error cases (`N/A: <reason>` only when truly absent), tagged `US-xxx/AC-yy`. Gate `test-presence` checks files exist (lexical; not test quality); the run-record `testing` block (command, result, coverage) is required by the driver before review/delivery.
+
 ## Modulith
 - One top-level package per business module (not per screen); public API at the module root, internals in sub-packages grouped by responsibility only when needed (`web`, `application`, `domain`, `infrastructure`; no mandatory layers or unnecessary interfaces). See `stacks/java/skills/java-modulith-backend.md`.
 - Seed/demo data and mock adapters live in `<module>/infrastructure/seed` and `<module>/infrastructure/mock`, separate from real adapters and activated only by an explicit `@Profile` set in YAML. Gate: `seed-mock-separation`.

@@ -13,6 +13,8 @@ const us = (o = {}) => `# US-1
 - Contract version: ${o.version ?? '0.0.0'}
 - AC-01: Order is created
 `;
+const testing = () => ({ status: 'go', command: 'npm test', result: '12 passed, 0 failed',
+  coverage: { happy: 'AC-01 test', validation: 'N/A: no input', error: 'AC-02 test' } });
 const observability = () => ({ status: 'go', evidence: 'observability gate PASS log', signals: 'runtime trace/metrics log',
   privacy: 'allowlisted payload inspection log', review: { status: 'go', evidence: 'independent runtime/privacy verification' } });
 const sensitiveIntegrations = () => ({ status: 'go', evidence: 'sensitive-data PASS; generic ports/mocks/private ignores verified',
@@ -68,7 +70,7 @@ test('ready-for-review flag cannot bypass mandatory evidence or missing AC cover
 
 test('mandatory Socket, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
   const record = {
-    repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+    repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved spec v1.0.0',
       review: { status: 'go', evidence: 'backend ownership traced to approved spec' } },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
@@ -118,7 +120,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
   const sec = (o = {}) => ({ mode: 'diff', scope: 'main...HEAD, 3 files', stack: 'Java 21, Spring Boot', report: '.harness/security/US-1.md', verdict: 'APPROVE',
     counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: ['Injection'], notChecked: [], ...o });
   const rec = (securityReview) => ({
-    repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview, observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+    repo: 'backend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'x', securityReview, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
     springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
       review: { status: 'go', evidence: 'reviewed' } },
@@ -139,7 +141,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
 test('frontend runs in both layouts require passing business-rule evidence before review and ownership verification before delivery', () => {
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
-      repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+      repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR' },
       codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
         review: { status: 'go', evidence: 'reviewed scope and execution' } },
@@ -174,7 +176,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
 test('backend review/delivery require passing YAML configuration evidence in either layout', () => {
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
-      repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+      repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
       codingGuidelines: { assumptions: [], successCriteria: ['YAML configuration'], scopeReview: 'configuration only', unverified: [],
         review: { status: 'go', evidence: 'reviewed' } },
@@ -209,7 +211,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
   for (const contractsMode of ['repo', 'backend']) {
     for (const repo of ['backend', 'frontend']) {
       const record = {
-        repo, reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, sensitiveIntegrations: sensitiveIntegrations(),
+        repo, reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), sensitiveIntegrations: sensitiveIntegrations(),
         modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
         codingGuidelines: { assumptions: [], successCriteria: ['observable behavior'], scopeReview: 'observability only',
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
@@ -264,7 +266,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
         checks: [{ command: 'sensitive-data', status: 'go', evidence: 'redacted log' }],
         acCoverage: { 'AC-01': { tests: ['privacy test'], status: 'go' } },
-        socketPattern: { status: 'go', evidence: 'log' }, observability: observability(),
+        socketPattern: { status: 'go', evidence: 'log' }, testing: testing(), observability: observability(),
         springConfigYaml: { status: 'go', evidence: 'log' },
         frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved generic spec',
           review: { status: 'go', evidence: 'ownership verified' } },
@@ -291,5 +293,19 @@ test('sensitive integration evidence and independent review cannot be bypassed b
       record.sensitiveIntegrations.status = 'no-go';
       assert.equal(next().step, 'gates');
     }
+  }
+});
+
+test('testing evidence (command, result, happy/validation/error coverage) blocks review until complete', () => {
+  const record = { repo: 'frontend', reviewer: 'x', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(),
+    observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+    modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
+    codingGuidelines: { assumptions: [], successCriteria: ['tests'], scopeReview: 'scope', unverified: [], review: { status: 'go', evidence: 'reviewed' } },
+    checks: [{ command: 'npm test', status: 'go', evidence: 'log' }], acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
+    socketPattern: { status: 'go', evidence: 'log' },
+    frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } } };
+  for (const bad of [{ status: 'pending' }, { command: '' }, { result: '<result>' }, { coverage: { happy: 'x', validation: '', error: 'y' } }]) {
+    const next = decide({ usText: us({ version: '1.0.0' }), contractsMode: 'repo', runRecord: { ...record, testing: { ...testing(), ...bad } } });
+    assert.match(next.reason, /Mandatory testing evidence/);
   }
 });

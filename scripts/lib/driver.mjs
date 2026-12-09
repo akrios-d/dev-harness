@@ -3,6 +3,7 @@ import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
 import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
 import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mjs';
+import { checkTestingEvidence } from '../../gates/test-presence.mjs';
 import { checkObservabilityEvidence } from '../../gates/observability.mjs';
 import { checkSensitiveIntegrationsEvidence } from '../../gates/sensitive-data.mjs';
 
@@ -71,6 +72,8 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
     if (!ownership.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory frontend-business-rules evidence is incomplete or failing.', blockers: ownership.findings };
   }
   if (['backend', 'frontend'].includes(runRecord.repo)) {
+    const testing = checkTestingEvidence(runRecord);
+    if (!testing.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory testing evidence (per-screen/module tests, happy/validation/error coverage) is incomplete or failing.', blockers: testing.findings };
     const observability = checkObservabilityEvidence(runRecord);
     if (!observability.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory observability evidence is incomplete or failing.', blockers: observability.findings };
   }

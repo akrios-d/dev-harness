@@ -77,6 +77,7 @@ test('CLI and Java runner fail forbidden files or missing evidence in both contr
     securityReview: { mode: 'diff', scope: 'configuration change', stack: 'Java', report: 'report reference', verdict: 'APPROVE',
       counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: [], notChecked: [] },
     springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
+    testing: { status: 'go', command: 'npm test', result: '3 passed', coverage: { happy: 'AC-01', validation: 'N/A: none', error: 'AC-02' } },
     observability: { status: 'go', evidence: 'observability: PASS log', signals: 'runtime checks log', privacy: 'payload inspection log' },
     sensitiveIntegrations: { status: 'go', evidence: 'sensitive-data PASS log; generic ports/mocks/private ignores verified' },
   };

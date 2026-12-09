@@ -143,6 +143,7 @@ test('CLI reports pass/fail; runner enforces actual code and recorded evidence i
     checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
     acCoverage: { 'AC-01': { status: 'go', tests: ['display total'] } },
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved example.yaml v1.0.0' },
+    testing: { status: 'go', command: 'npm test', result: '3 passed', coverage: { happy: 'AC-01', validation: 'N/A: none', error: 'AC-02' } },
     observability: { status: 'go', evidence: 'observability: PASS log', signals: 'runtime checks log', privacy: 'payload inspection log' },
     sensitiveIntegrations: { status: 'go', evidence: 'sensitive-data PASS log; generic ports/mocks/private ignores verified' },
   };

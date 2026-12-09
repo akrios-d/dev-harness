@@ -60,6 +60,10 @@ Comments/strings, conventional generated directories (`generated`, `api-client`,
 
 Before review, record `frontendBusinessRules` in the run-record: `status: go`, command/log in `evidence`, approved OpenAPI reference in `contract`. Missing/failing/pending/not-applicable evidence blocks the frontend driver before review/delivery. Normal gates without `--record` report evidence as pending, not approval-ready. Before delivery, the distinct reviewer records `frontendBusinessRules.review` (`status: go`, code/backend/contract evidence of ownership and actual execution). Human model and DoD approvals remain required; neither record proves review occurred.
 
+## Tests
+
+Each screen folder must contain `<screen>.viewmodel.spec.ts` and `<screen>.page.spec.ts`; `test-presence` fails otherwise. Cover happy, validation and error paths per user story (tag `US-xxx/AC-yy`). The gate checks presence only, not quality.
+
 ## Lint
 
 Lint must finish with **0 errors and 0 warnings**; fix code, never suppress rules. `@angular-eslint/use-lifecycle-interface` is enabled explicitly as an error in `eslint.config.js` (`class X implements OnInit` whenever `ngOnInit` etc. is defined); a harness test checks the examples keep it active.
