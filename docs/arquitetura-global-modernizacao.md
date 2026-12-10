@@ -1,198 +1,154 @@
-# Arquitetura global do processo de modernização
+# Global harness architecture
 
-Documento de referência para revisão — 9 de dezembro de 2026. Preserva a arquitetura preparada na conversa de origem e atualiza o estado apenas com verificações desta implementação.
+This document describes a reusable architecture for governing software-change
+workflows with the harness. It distinguishes mechanisms present in this
+repository from project-specific policies and decisions that must be supplied
+before adopting the workflow elsewhere. It makes no claim that a particular
+consumer repository, deployment, or end-to-end rollout has been validated.
 
-## 1. Objetivo e limites
+## 1. Purpose and boundaries
 
-Organizar a modernização num único harness transversal, configurado por fase. O harness governa passagens de estado, contexto, artefatos, verificações e decisões humanas; frontend e backend são implementações dependentes da mesma modelagem, não processos independentes.
+The harness coordinates workflow state, task context, evidence, deterministic
+checks, human decisions, and execution records. It can help ensure that work
+does not advance while required evidence or approvals are missing or stale.
 
-Este documento distingue três situações:
+The harness is not the application being modernized, a deployment platform, or
+a substitute for domain expertise. It does not infer approval from a score or
+green status, and its records alone do not prove semantic correctness.
 
-- **Existente:** observado nos arquivos do harness ou da POC, sem implicar validação de execução.
-- **Implementado/verificado neste worktree:** código e interfaces exercitados no worktree autorizado; não significa adoção no checkout principal, aprovação de uma US ou conclusão do piloto.
-- **Em aberto:** decisão ou capacidade que ainda precisa ser confirmada.
-
-A implementação de E2E não faz parte deste escopo. O fluxo termina com o handoff para QS; esse handoff não declara a modernização integralmente validada.
-
-## 2. Visão global do workflow
-
-```mermaid
-flowchart TD
-    A["Análise as-is: fatos e rastreabilidade"] --> B["Specs to-be e US: requisitos e lacunas"]
-    B --> C["Intake: validação e score ponderado"]
-    C --> D{"Prontidão"}
-    D -->|Menor que 50| E["Bloquear implementação; retornar ao responsável"]
-    D -->|50 até menor que 85| F["Refinamento IA: organizar evidências e perguntas"]
-    F --> G["Refinamento humano: resolver e aprovar decisões"]
-    G --> C
-    D -->|85 ou mais| H["Designer: decomposição e proposta ao backend"]
-    H --> I["Modelagem do contrato e arquitetura; apoio do Architect"]
-    I --> J{"Aprovação humana do contrato"}
-    J -->|Não aprovado| I
-    J -->|Aprovado| K["Gerar DTOs Java e cliente TypeScript"]
-    K --> L["US Backend"]
-    K --> M["US Frontend"]
-    L --> N["Verificações e revisão independente"]
-    M --> N
-    N --> O{"Gates e evidências atuais"}
-    O -->|Falha| P["Correção limitada ou escalamento humano"]
-    P --> N
-    O -->|Aprovados| Q["Aprovação humana e handoff integrado para QS"]
-```
-
-O score não substitui bloqueios obrigatórios, aprovação do contrato ou geração dos artefatos. Mudança relevante no contrato reabre modelagem e suspende trabalho dependente até nova aprovação e geração.
-
-## 3. Estrutura do harness
-
-### Visão de contexto inspirada em C4
+## 2. Logical architecture
 
 ```mermaid
 flowchart LR
-    H["Pessoas: responsáveis de negócio, técnicos e aprovadores"]
-    S["Fontes: análise as-is, specs e decisões aprovadas"]
-    subgraph SYS["Sistema: harness transversal"]
-        D["Driver: regras de workflow e dependências"]
-        C["Contexto e artefatos por fase"]
-        A["Agentes configurados por responsabilidade"]
-        V["Scripts e gates de verificação"]
-        R["Estado, evidências e relatórios"]
+    P["People: authors, reviewers, decision-makers"]
+    S["Approved sources and task requirements"]
+    subgraph H["Harness"]
+        D["Workflow driver"]
+        R["Run record and evidence references"]
+        C["Approved task context"]
+        G["Configured gates and change-scope checks"]
+        T["Execution and usage telemetry"]
     end
-    B["Repositório Backend: OpenAPI, docs e implementação"]
-    F["Repositório Frontend: cliente gerado e UI"]
-    QS["QS: recepção do handoff"]
-    S --> C
-    H --> D
-    D --> A
-    C --> A
-    A --> B
-    A --> F
-    B --> V
-    F --> V
-    V --> R
-    R --> H
-    H --> QS
+    X["Consumer repositories and tools"]
+    O["Reviewable results, reports, and handoff"]
+    S --> R
+    P --> D
+    D --> R
+    D --> C
+    D --> G
+    C --> X
+    X --> G
+    G --> R
+    D --> T
+    R --> O
+    T --> O
+    P --> O
 ```
 
-É uma visão lógica do processo, não um desenho de infraestrutura implantada. O harness é tooling compartilhado; backend e frontend continuam em repositórios distintos.
+This is a logical view, not a deployed infrastructure diagram. The caller
+invokes the harness interfaces explicitly; the diagram does not imply
+automatically installed hooks or integrations.
 
-**Comum entre fases:** identificação da execução, passagens de estado, fontes e decisões, políticas, aprovações, registros e métricas.
+## 3. Governed lifecycle
 
-**Configurável por fase:** agentes e instruções, skills, ferramentas disponíveis, contexto de tarefa e verificações pertinentes. A seleção efetiva de modelos e ferramentas por fase permanece por confirmar; não há uma política global de roteamento verificada.
+1. **Identify the task and sources.** Record the task, repository/profile, and
+   explicitly linked source material. Keep assumptions and proposals distinct
+   from approved facts.
+2. **Assess readiness.** Evaluate a checklist against current, linked evidence.
+   Resolve critical gaps and contradictions; a score does not override a
+   mandatory blocker.
+3. **Approve scope and prerequisites.** Record the relevant human decisions
+   against the exact task or contract revision they authorize.
+4. **Prepare context and baseline.** Build a private reference manifest for
+   approved inputs and capture the change-scope baseline before implementation.
+5. **Implement and verify.** Run the checks configured for the consumer
+   profile. Attach current evidence to the run record; stale or missing proof
+   must not count as a pass.
+6. **Review and decide.** Use an independent review context where required.
+   Escalate unresolved findings or exhausted correction attempts for a human
+   decision.
+7. **Approve delivery and hand off.** Record the actual human decision and
+   provide results, limitations, and outstanding gaps. A completed component
+   does not establish that a larger system or workflow is fully validated.
 
-Mecanismos do frontend-autopilot são referências para adaptação no núcleo comum, não um segundo orquestrador concorrente.
+The driver reports the next step or a blocker. It does not itself approve,
+commit, publish, or merge changes.
 
-## 4. Entradas, saídas, responsabilidades e gates
+## 4. Shared mechanisms and consumer profiles
 
-| Fase | Entrada | Responsabilidade | Saída | Condição de passagem |
-|---|---|---|---|---|
-| Análise as-is | Material autorizado do legado | Responsável de análise, a confirmar | Fatos recuperados, dependências, regras e lacunas com origem | Evidências identificadas; incertezas explícitas |
-| Specs to-be | Resultado as-is e decisões humanas | Responsável de requisitos, a confirmar | US, ACs, regras e decisões vinculadas às fontes | Escopo definido; requisitos não inventados |
-| Intake/refinamento | US e fontes pertinentes | IA avalia/organiza; humano decide lacunas | Score detalhado e US refinada | Faixa de prontidão e bloqueios obrigatórios respeitados |
-| Design e plano | US apta e arquitetura existente | Designer, com apoio do Architect | Decomposição, proposta de contrato, fluxos e ADRs necessários | Proposta coerente com a US e submetida à aprovação |
-| Modelagem e geração | Proposta ao backend | Backend modela; humano aprova | OpenAPI aprovado, DTOs Java e cliente TS gerados | Aprovação e geração vinculadas à mesma revisão |
-| Implementação paralela | US filhas e contrato gerado | Backend e frontend, cada qual no seu escopo | Implementação e testes por módulo/tela | Nenhum início antes do pré-requisito contratual |
-| Verificação e revisão | Código, testes e evidências | Scripts verificam; revisor independente analisa | Falhas rastreáveis ou evidências aceitas | Verificações pertinentes passam na revisão atual |
-| Aprovação e handoff | Resultado integrado e revisado | Humano aprova; responsável de entrega consolida | Relatório, limitações e artefatos para QS | Sem declarar entrega completa de apenas uma componente |
+The repository contains shared mechanisms for workflow decisions, evidence
+verification, readiness scoring, task-context manifests, change-scope checks,
+bounded correction, and telemetry. Their inputs and status are represented in
+the run record.
 
-Os responsáveis pessoais, suplentes e autoridade de aprovação devem ser nomeados antes de executar o piloto.
+Policies that depend on a consumer remain profile-specific: task format,
+repository roles, contract lifecycle, gate selection, security and privacy
+requirements, approval authorities, and evidence expected from tools. The
+current driver and run-record include a `US` task identifier and
+`backend`/`frontend`/`contracts` repository categories, along with checks tied
+to those categories. Those assumptions are not universal harness guarantees.
+Reuse in another domain or technology requires an explicit profile and
+validation of its gates and data model; this document does not claim that such
+an adapter already exists.
 
-## 5. Contrato e paralelismo
+## 5. Readiness and evidence
 
-O Designer identifica necessidades e propõe alterações ao backend. O Architect apoia arquitetura, diagramas Mermaid/C4 e ADRs. Nenhum deles deve inventar regras de negócio para completar o desenho.
+The built-in readiness rubric uses weighted criteria for acceptance criteria,
+rules and validation, contract and data, objective and scope, states and
+errors, and dependencies and non-functional requirements. Its current weights
+and thresholds are implementation defaults, not calibrated universal values.
+The score is deterministic, but the quality of source classification still
+requires appropriate review.
 
-O backend mantém o OpenAPI escrito à mão como fonte do contrato e a documentação funcional/arquitetural. Após aprovação humana, Maven gera DTOs Java e o cliente TypeScript consumido pelo frontend.
+Evidence records identify artifacts and subjects so the harness can verify
+their current content and relationship to a task or decision. Approvals must
+refer to the revision they approve; a status flag or free-form statement alone
+is insufficient. Review findings need verifiable proof, explicit unresolved
+gaps, or resolution evidence as applicable.
 
-As US de implementação backend/frontend iniciam somente após essa etapa. Podem então avançar em paralelo, usando a mesma revisão aprovada. Mocks do frontend devem conformar ao contrato e não comprovam integração real.
+## 6. Context, privacy, and change scope
 
-Regras de negócio, limites, fórmulas e decisões de validação pertencem ao backend. Ausência de dados necessários no contrato retorna à modelagem; não autoriza fallback de negócio no frontend.
+Approved task context is prepared as a manifest of repository, path, hash,
+approval, and reference information; source contents are not copied into that
+manifest. Private records and telemetry are written only to ignored private
+storage, with path and symlink checks and restricted permissions implemented
+by the relevant helpers.
 
-**Implementado/verificado neste worktree:** o driver exige aprovação humana vinculada ao hash atual do OpenAPI e evidências separadas dos DTOs Java e cliente TypeScript gerados da mesma revisão. Status verde ou número de versão sozinho não libera implementação dependente.
+The change guard compares the recorded baseline with current repository state,
+including untracked files. Unexpected changes block advancement for review;
+the guard preserves files rather than reverting them. Scope rules and the
+appropriate response to an unexpected change must be defined for each
+consumer.
 
-## 6. Prontidão ponderada da US
+## 7. Execution telemetry and limits
 
-Rubrica inicial implementada com os pesos propostos na conversa; pesos ainda não calibrados por resultados do piloto.
+Telemetry records caller-supplied run, stage, agent, gate, decision, correction,
+and human-intervention events. Optional importers accept supported usage-export
+formats. The harness does not infer missing events or usage: unavailable data
+is kept distinct from a measured zero. Ambiguous attribution is left
+unassigned, and cost estimates require an explicit tariff basis.
 
-| Critério | Peso |
-|---|---:|
-| ACs claros e testáveis | 25% |
-| Regras de negócio e validações | 20% |
-| Contrato, dados e integrações | 20% |
-| Objetivo e escopo | 15% |
-| Erros, estados e fluxos alternativos | 10% |
-| Dependências e requisitos não funcionais aplicáveis | 10% |
+These records support operational review; they are not approvals, gate results,
+or proof of productivity or quality. Data provenance, retention, access, and
+sanitization must be reviewed before using telemetry in another environment.
 
-Cada critério usa checklist com notas 0 (ausente/contraditório), 0,5 (parcial) e 1 (completo com evidência). Sua contribuição é o peso multiplicado pela média dos itens aplicáveis. A soma produz um score de 0 a 100; os limites são comparados antes do arredondamento de apresentação.
+## 8. Adoption and validation
 
-- **Menor que 50:** não implementar.
-- **50 até menor que 85:** refinar primeiro com IA, depois com humano; reavaliar a US.
-- **85 ou mais:** avançar se os demais pré-requisitos estiverem satisfeitos.
+Before adopting this architecture for a consumer, define its task and source
+formats, roles and approval authority, applicable gates, evidence requirements,
+privacy constraints, and telemetry policy. Exercise both permitted and blocked
+transitions against that profile, verify that stale evidence is rejected, and
+calibrate any scoring thresholds with appropriate real-world review. Do not
+describe adoption or end-to-end validation as complete until that work has
+actually been performed.
 
-N/A exige justificativa, revisor e evidência da decisão vinculada à US atual. Um critério inteiramente não aplicável contribui zero, nunca pontos automáticos. Contradições críticas, requisitos obrigatórios não verificados e aprovações ausentes continuam bloqueando independentemente da média.
+## References
 
-Toda avaliação deve indicar fonte, lacuna e contribuição. Conhecimento genérico do modelo não substitui evidência da US. Propostas da IA não são requisitos aprovados. O cálculo determinístico não comprova a correção semântica de uma avaliação.
-
-## 7. Contexto, estado e rastreabilidade
-
-**Existente:** run-record por US/repositório, referência de versão do contrato e registros de evidências/aprovações.
-
-**Implementado/verificado neste worktree:** contexto preparado por tarefa com referências aprovadas e hashes, conferência de arquivos reais antes do avanço e vínculo das evidências ao conteúdo/revisão validado. Mudanças invalidam as evidências afetadas, sem apagar o histórico ou invalidar indiscriminadamente verificações não relacionadas. O manifesto privado não copia o conteúdo das fontes.
-
-**Proposta a confirmar:** um identificador global da migração relacionando execução, US principal, US filhas, contrato, implementações, testes e reports dos dois repositórios. O formato e a persistência desse vínculo ainda não foram verificados.
-
-A cadeia desejada é **origem → requisito/AC → decisão → contrato → implementação → teste/evidência**. Não há comprovação de rastreabilidade individual de cada linha gerada; não apresentá-la como capacidade existente.
-
-## 8. Autonomia, correção e arbitragem
-
-Os agentes organizam informações, propõem alterações e implementam no escopo autorizado. Scripts decidem verificações mecânicas. Humanos resolvem ambiguidades de negócio, aprovam modelagem e entrega, e autorizam operações de publicação quando necessárias.
-
-A política existente não autoriza commits, push ou merge autônomos. Revisor deve trabalhar em contexto distinto do autor; revisão por IA não substitui aprovação humana.
-
-**Implementado/verificado neste worktree:** ciclos limitados por `MAX_CORRECTION_ATTEMPTS`, preservação das falhas abertas e escalamento humano no esgotamento. O guard captura estado Git e conteúdo, inclusive arquivos untracked e repositórios sem commit; mudanças inesperadas pausam sem reverter arquivos. A calibração de tentativas por tipo de falha/fase permanece em aberto.
-
-**Arbitragem em aberto:** nomear a autoridade para divergências entre Designer/backend/frontend e entre autor/revisor. A decisão deve registrar alternativas, evidências, impacto e responsável. Agentes não devem resolver divergências alterando unilateralmente a fonte aprovada.
-
-## 9. Observabilidade e métricas do processo
-
-A observabilidade da aplicação já prevista no harness é distinta da medição do trabalho da IA.
-
-**Implementado/verificado neste worktree:** diário privado por execução/US/etapa, duração, agentes, decisões, gates, ciclos e intervenções; importação OTEL e de eventos normalizados reportados pela plataforma; relatório vinculado ao run-record. Os comandos são invocados explicitamente pelo chamador, não por hooks automáticos de sessão Copilot. Dados ausentes são indisponíveis, nunca zero. A atribuição temporal ambígua fica sem associação; AIU não é moeda.
-
-| Dimensão | Medida proposta | Interpretação |
-|---|---|---|
-| Execução | Tempo decorrido por fase, esperas e tentativas | Separar execução ativa de espera quando houver dados |
-| Custo | Tokens de entrada/saída/cache e custo informado | Estimativa monetária só com tarifa, unidade e data explícitas |
-| Retrabalho | Correções por gate, causa e tempo de correção | Distinguir defeito técnico de mudança de requisito |
-| Qualidade | Falhas por gate e defeitos encontrados após revisão | Contagens não equivalem a gravidade nem a segurança |
-| Intervenção humana | Decisões e tempo de revisão/refinamento | Medir o esforço necessário para manter controle |
-| Produtividade | US aceitas por período e esforço total | Comparar trabalhos de escopo semelhante; linhas de código não são produtividade |
-| Scorer | Lacunas/retrabalho posteriores por faixa de score inicial | Calibrar se o score realmente prediz prontidão |
-
-Os indicadores de produtividade, espera ativa, gravidade e calibração continuam propostas para o piloto, não resultados medidos. A atribuição de consumo em tarefas paralelas deve manter incertezas explícitas. Logs precisam de armazenamento adequado e sanitização; transcrições integrais não são necessárias para medir o processo.
-
-## 10. Critérios para demonstrar o piloto
-
-1. Executar uma US com fontes e decisões identificadas, score e passagem explícita pela modelagem.
-2. Confirmar que ambas as implementações aguardam contrato aprovado e artefatos gerados.
-3. Demonstrar backend/frontend em paralelo na mesma revisão do contrato.
-4. Produzir evidências de verificações e revisão, logs e relatório consolidado.
-5. Exercitar bloqueios: evidência ausente/desatualizada, mudança fora do escopo, contrato alterado e tentativas esgotadas.
-6. Entregar a QS o resultado integrado com limitações explícitas, sem simular conclusão de E2E.
-
-Não basta preencher status verdes: o piloto deve demonstrar que o driver recusa avanço indevido.
-
-## 11. Base documental e pendências
-
-Fontes do documento de origem: `harness/POLICY.md`, `core/briefs/architect.md`, `skills/architecture-doc/SKILL.md`, `core/templates/run-record.json`, `scripts/lib/driver.mjs`, `scripts/lib/intake.mjs`, `docs/PILOT.md`; README, histórias e estrutura dos repositórios da POC; e mecanismos de referência do `frontend-autopilot`, incluindo `next.mjs`, `facts.mjs`, `driver/fix.mjs`, `context.mjs`, `proofs.mjs` e `task-log.mjs`.
-
-A atualização de implementação é sustentada por `npm test` neste worktree: 103 testes passando, incluindo cenários negativos de evidências ausentes/desatualizadas, fontes não vinculadas/propostas, alteração fora do escopo, contrato/geração e tentativas esgotadas. Os consumidores POC exercitaram os CLIs com as US ainda propostas: nenhum bloqueio foi convertido em aprovação. Foram importadas amostras reais de consumo em janelas fechadas; não constituem o custo total da implementação. Isso não equivale à execução do piloto completo acima.
-
-Interfaces e limites operacionais: [`governed-workflow.md`](governed-workflow.md) e [`execution-telemetry.md`](execution-telemetry.md).
-
-Antes de tratar o processo completo como operacional, confirmar:
-
-- Adoção da implementação compartilhada no checkout/fluxo principal e execução de um piloto aprovado.
-- Responsáveis, arbitragem e calibração dos limites de retry.
-- Política de modelos/ferramentas e identificação global da migração.
-- Calibração semântica dos checklists e pesos do scorer.
-- Consolidação de reports e evidências dos dois consumidores.
-- Calibração das métricas com execuções reais.
+- [Governed workflow interfaces](governed-workflow.md)
+- [Execution and AI usage telemetry](execution-telemetry.md)
+- `scripts/lib/driver.mjs`
+- `scripts/lib/readiness-score.mjs`
+- `scripts/lib/task-context.mjs`
+- `scripts/lib/change-guard.mjs`
+- `scripts/lib/execution-telemetry.mjs`
+- `core/templates/run-record.json`
