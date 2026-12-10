@@ -18,7 +18,10 @@ test('setup args: contracts mode defaults to backend and is validated', () => {
 });
 
 test('adapters mention the backend-owned contract only in backend mode', () => {
-  assert.match(copilotAgents('/h', 'java', 'backend')['.github/agents/analyst.agent.md'], /backend repo \(openapi\/ and docs\/\)/);
+  const agents = copilotAgents('/h', 'java', 'backend');
+  assert.match(agents['.github/agents/analyst.agent.md'], /backend repo \(openapi\/ and docs\/\)/);
+  assert.match(agents['.github/agents/designer.agent.md'], /interface-change proposal for backend modeling/);
+  assert.match(agents['.github/agents/designer.agent.md'], /core\/briefs\/designer\.md/);
   assert.match(copilotAgents('/h', 'java', 'repo')['.github/agents/analyst.agent.md'], /contracts repo/);
   assert.match(copilotAgents('/h', 'java')['.github/agents/analyst.agent.md'], /backend repo/);
   assert.match(devinPrompt('/h', 'angular', 'backend'), /backend-owned/);
@@ -31,6 +34,11 @@ test('both adapters and layouts mandate backend business ownership and Angular e
     for (const stack of ['java', 'angular']) {
       const prompts = [devinPrompt('/h', stack, mode), ...Object.values(copilotAgents('/h', stack, mode))];
       for (const prompt of prompts) {
+        assert.match(prompt, /docs\/governed-workflow\.md/);
+        assert.match(prompt, /scripts\/readiness-score\.mjs evaluate/);
+        assert.match(prompt, /scripts\/change-guard\.mjs snapshot/);
+        assert.match(prompt, /scripts\/next\.mjs/);
+        assert.match(prompt, /never revert automatically/);
         assert.match(prompt, /Business rules ALWAYS belong in the backend/);
         assert.match(prompt, /human-approved OpenAPI contract/);
         assert.match(prompt, /gates.mjs --record/);

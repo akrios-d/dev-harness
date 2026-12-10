@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+import { existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  buildReport, importCopilotOtel, importNormalizedUsage, recordEvent, renderReport, startRun,
+} from './lib/execution-telemetry.mjs';
+
+const USAGE = `Usage:
+  node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id>
+  node scripts/execution-telemetry.mjs event --root <repo> --record <run-record.json> --run <run-id> --kind <kind> --stage <id> [--activity <id>] [--gate <id>] [--agent <id>] [--status <status>] [--outcome <id>] [--cycle <n>] [--actor <id>] [--note <sanitized-summary>]
+  node scripts/execution-telemetry.mjs import-copilot-otel --root <repo> --record <run-record.json> --run <run-id> --file <export.json|jsonl> [--tariff <tariff.json>]
+  node scripts/execution-telemetry.mjs import-normalized --root <repo> --record <run-record.json> --run <run-id> --file <assistant-usage.json|jsonl> [--tariff <tariff.json>]
+  node scripts/execution-telemetry.mjs report --root <repo> --record <run-record.json> --run <run-id> [--format markdown|json]
+
+Run-record: requires us in US-* format and repo=backend|frontend|contracts.
+Required event fields: stage-start/end need --stage and --activity; stage-end, agent-end and gate-end need --outcome; agent-start/end also need --agent and --activity; gate-start/end need --gate and --activity; gate/gate-end need --status; correction needs --cycle.
+Events: run-end, stage-start/end, agent-start/end, gate-start/end, decision, gate, correction, human-intervention.
+All telemetry is written under private/harness-telemetry/ and linked from the run-record.`;
+
+const VALUE_OPTIONS = new Set([
+  '--root', '--record', '--run', '--kind', '--stage', '--gate', '--agent', '--activity', '--status',
+  '--outcome', '--cycle', '--actor', '--note', '--file', '--tariff', '--format', '--at',
+]);
+
+function parseArgs(argv) {
+  const [command, ...args] = argv;
+  if (command === '--help' || command === '-h') return { command, help: true, options: {} };
+  const options = {};
+  for (let index = 0; index < args.length; index += 1) {
+    const key = args[index];
+    if (key === '--help' || key === '-h') return { command, help: true, options };
+    if (!VALUE_OPTIONS.has(key)) throw new Error(`unknown argument: ${key}`);
+    const value = args[index + 1];
+    if (value == null || value.startsWith('--')) throw new Error(`${key} needs a value`);
+    options[key.slice(2)] = value;
+    index += 1;
+  }
+  return { command, help: false, options };
+}
+
+function required(options, key) {
+  if (!options[key]) throw new Error(`--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} is required`);
+  return options[key];
+}
+
+export function main(argv = process.argv.slice(2)) {
+  try {
+    const parsed = parseArgs(argv);
+    if (parsed.help || !parsed.command) { console.log(USAGE); return 0; }
+    const o = parsed.options;
+    const common = { root: resolve(o.root ?? process.cwd()), recordPath: required(o, 'record'), runId: required(o, 'run') };
+    let result;
+    if (parsed.command === 'start') {
+      result = startRun({ root: common.root, recordPath: common.recordPath, runId: common.runId, at: o.at });
+    } else if (parsed.command === 'event') {
+      result = recordEvent({ ...common, ...o });
+    } else if (parsed.command === 'import-copilot-otel') {
+      required(o, 'file');
+      if (!existsSync(o.file)) throw new Error(`usage export does not exist: ${o.file}`);
+      result = importCopilotOtel({ ...common, file: resolve(o.file), tariff: o.tariff ? resolve(o.tariff) : null, at: o.at });
+    } else if (parsed.command === 'import-normalized') {
+      required(o, 'file');
+      if (!existsSync(o.file)) throw new Error(`normalized usage export does not exist: ${o.file}`);
+      result = importNormalizedUsage({ ...common, file: resolve(o.file), tariff: o.tariff ? resolve(o.tariff) : null, at: o.at });
+    } else if (parsed.command === 'report') {
+      result = buildReport(common);
+      if (o.format === 'json') console.log(JSON.stringify(result, null, 2));
+      else if (o.format === 'markdown' || !o.format) console.log(renderReport(result));
+      else throw new Error('--format must be markdown or json');
+      return 0;
+    } else {
+      throw new Error(`unknown command: ${parsed.command}`);
+    }
+    console.log(JSON.stringify(result));
+    return 0;
+  } catch (error) {
+    console.error(`execution-telemetry: ${error.message}\n${USAGE}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main();

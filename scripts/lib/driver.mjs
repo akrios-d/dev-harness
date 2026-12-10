@@ -6,6 +6,10 @@ import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mj
 import { checkTestingEvidence } from '../../gates/test-presence.mjs';
 import { checkObservabilityEvidence } from '../../gates/observability.mjs';
 import { checkSensitiveIntegrationsEvidence } from '../../gates/sensitive-data.mjs';
+import { planCorrection } from './correction-policy.mjs';
+import { verifyContractRelease, verifyEvidenceArtifacts, verifyReviewFindings } from './evidence-facts.mjs';
+import { verifyReadinessScore, verifyStoryApproval } from './readiness-score.mjs';
+import { checkChanges } from './change-guard.mjs';
 
 const field = (text, name) => {
   const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
@@ -34,11 +38,70 @@ export function readiness(us) {
 
 const isVersion = (v) => /^\d+\.\d+\.\d+$/.test(v) && v !== '0.0.0';
 
-export function decide({ usText, runRecord, contractsMode = 'repo' }) {
+export function decide({
+  usText, runRecord, contractsMode = 'repo', evidenceValidation = null, reviewProofValidation = null,
+  root = null, usPath = null, runId = null, usRepository = runRecord?.userStoryRepository ?? runRecord?.repo,
+}) {
   if (!usText) return { step: 'blocked', role: 'human', reason: 'US file not found in contracts/functional' };
   const us = parseUs(usText);
   const r = readiness(us);
   if (!r.go) return { step: 'readiness', role: 'lead', status: 'no-go', blockers: r.blockers };
+  if (runRecord && root) {
+    evidenceValidation ??= verifyEvidenceArtifacts(runRecord, root);
+  }
+  if (runRecord && evidenceValidation && !evidenceValidation.ok) {
+    return { step: 'evidence', role: 'human', status: 'blocked', reason: 'Run-record claims need current, verifiable artifacts before the driver can advance.', blockers: evidenceValidation.findings };
+  }
+  if (runRecord && reviewProofValidation == null && root && runRecord.reviewFindings !== undefined) {
+    reviewProofValidation = verifyReviewFindings(runRecord.reviewFindings, evidenceValidation ?? verifyEvidenceArtifacts(runRecord, root));
+  }
+  if (runRecord && reviewProofValidation && !reviewProofValidation.ok) {
+    return { step: 'review', role: 'human', status: 'blocked', reason: 'Review findings need verifiable proof and explicit resolution evidence.', blockers: reviewProofValidation.findings };
+  }
+  if (reviewProofValidation?.humanDecisions?.length) {
+    return { step: 'approval', role: 'human', status: 'pending', reason: 'Review gaps require a human decision; no decision is inferred.', blockers: reviewProofValidation.humanDecisions };
+  }
+  if (root && usPath) {
+    if (!runRecord) {
+      return { step: 'readiness-score', role: 'lead', status: 'pending', reason: 'Create a run-record and evaluate the evidence-linked readiness checklist before implementation.' };
+    }
+    const score = verifyReadinessScore({ root, record: runRecord, usText, usPath, usRepository });
+    if (!score.ok) {
+      const missing = score.findings.includes('readiness assessment has not been evaluated');
+      return {
+        step: 'readiness-score', role: missing ? 'lead' : 'human', status: missing ? 'pending' : 'blocked',
+        reason: missing ? 'Evaluate the deterministic, source-linked readiness checklist before proceeding.' : 'Readiness score or its evidence is invalid/stale; resolve findings and re-evaluate.',
+        blockers: score.findings,
+      };
+    }
+    if (score.score.threshold === 'blocked') {
+      return { step: 'readiness', role: 'lead', status: 'no-go', score: score.score.score, reason: 'Readiness score is below 50; implementation is blocked.' };
+    }
+    if (score.score.threshold === 'refinement-required') {
+      return { step: 'refinement', role: 'agent|human', status: 'pending', score: score.score.score, reason: 'Readiness score is 50 to below 85; AI may organize gaps and questions, then a human must decide and approve changes.', blockers: score.score.findings };
+    }
+    const approval = verifyStoryApproval({ root, record: runRecord, usText, usPath, usRepository });
+    if (!approval.ok) {
+      return { step: 'approval', role: 'human', status: 'pending', reason: approval.reason, blockers: approval.findings };
+    }
+    const activeRunId = runId ?? runRecord.executionTelemetry?.runs?.at(-1)?.runId;
+    if (!activeRunId) {
+      return { step: 'change-guard', role: 'lead', status: 'blocked', reason: 'Start a telemetry run and capture a content baseline before model or implementation changes.' };
+    }
+    let guard;
+    try {
+      guard = checkChanges({ root, record: runRecord, runId: activeRunId });
+    } catch (error) {
+      return { step: 'change-guard', role: 'lead', status: 'blocked', reason: `Unable to verify the change-guard state: ${error.message}` };
+    }
+    if (guard.status !== 'clear') {
+      return {
+        step: 'change-guard', role: 'human', status: guard.status === 'blocked' ? 'blocked' : 'pending',
+        reason: guard.reason ?? 'Change-guard baseline is unavailable; no scope decision can be made.',
+        blockers: guard.unexpected ?? [],
+      };
+    }
+  }
   if (us.impact !== 'none' && !isVersion(us.contractVersion)) {
     return { step: 'model', role: 'analyst', reason: contractsMode === 'backend'
       ? 'Contract change needs an approved spec version in backend/openapi and docs, then Maven generation.'
@@ -46,12 +109,20 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
   }
   if (contractsMode === 'backend' && us.impact !== 'none') {
     const approval = runRecord?.modelApproval;
-    if (approval?.status !== 'go' || !approval.approvedBy?.trim() || !approval.evidence?.trim()) {
+    if (approval?.status !== 'go' || !approval.approvedBy?.trim() || !approval.evidence?.trim() || !approval.evidenceRef) {
       return { step: 'model', role: 'human', reason: 'Backend-owned contract changes require recorded human model approval before implementation; a spec version is not approval.' };
+    }
+  }
+  if (root && runRecord && ['backend', 'frontend'].includes(runRecord.repo) && us.impact !== 'none') {
+    const release = verifyContractRelease(runRecord, root, us.contractVersion);
+    if (!release.ok) {
+      return { step: 'model', role: 'human', status: 'blocked', reason: 'Implementation is blocked until model approval and generated Java/TypeScript artifacts match the current contract revision.', blockers: release.findings };
     }
   }
   const g = runRecord?.gates ?? {};
   if (!runRecord) return { step: 'implement', role: 'backend|frontend', contractVersion: us.contractVersion || null };
+  const correction = planCorrection(runRecord.recovery);
+  if (correction) return correction;
   if (g.readyForReview !== 'go') return { step: 'gates', role: 'lead', reason: 'Run gates and fix until green.' };
   if (!['backend', 'frontend', 'contracts'].includes(runRecord.repo)) {
     return { step: 'gates', role: 'lead', reason: 'Record repo as backend, frontend or contracts; an absent/unknown repo cannot bypass mandatory evidence.' };
@@ -102,5 +173,9 @@ export function decide({ usText, runRecord, contractsMode = 'repo' }) {
     return { step: 'gates', role: 'lead', reason: 'Authorized commit needs Conventional Commits message-gate evidence.' };
   }
   if (g.dod !== 'go') return { step: 'approval', role: 'human', reason: 'DoD pending human approval.' };
+  const dodApproval = runRecord.humanApprovals?.dod;
+  if (dodApproval?.status !== 'go' || !dodApproval.approvedBy?.trim() || !dodApproval.evidence?.trim() || !dodApproval.evidenceRef) {
+    return { step: 'approval', role: 'human', status: 'blocked', reason: 'A green DoD flag is not an approval; record the actual human decision and verifiable evidence.' };
+  }
   return { step: 'delivery', role: 'delivery' };
 }

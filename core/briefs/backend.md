@@ -8,6 +8,7 @@ Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 - Mandatory Socket Pattern: `skills/socket-pattern/README-backend.md`; module-root inbound I* API, pure use case implementing it, internal outbound I* ports and adapters. Controllers depend on ports; infrastructure wires the use case. Gate: `socket-pattern-java`.
 
 - Work inside the module named by the US. Expose a public API only at the module root; internals stay in sub-packages.
+- Treat backend OpenAPI as the contract source. For implementation USs, verify human approval and Java DTO/TypeScript client generation from the same current revision before coding; if contract data is missing, return to model work.
 - Java/Spring configuration ALWAYS uses `application.yaml`, profiles/tests `application-<profile>.yaml`; never `application*.properties` or `.yml`. Run `spring-config-yaml` (included in Java gates) and record `springConfigYaml` (`status: go`, command/log in `evidence`) before review/delivery. The gate checks resource filenames, not YAML syntax or runtime semantics; validate those through Maven tests and review.
 - Tests are mandatory per module/layer: application (mocked ports), web (MockMvc), Modulith verify, OpenAPI contract test; happy/validation/error per user story. Gate `test-presence`; record `testing` (command, result, coverage).
 - Seed/demo data and mocks are separate from real infrastructure: `<module>/infrastructure/seed` and `.../mock`, `@Profile`-activated via YAML, never mixed with real adapters. Gate: `seed-mock-separation`.

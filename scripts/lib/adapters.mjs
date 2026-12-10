@@ -5,6 +5,7 @@ const where = (mode) => (mode === 'backend' ? 'the backend repo (openapi/ and do
 
 const roles = (mode) => ({
   lead: 'Orchestrate one US end to end. Never write product code.',
+  designer: 'Decompose an approved US and prepare an interface-change proposal for backend modeling. Never implement product code.',
   analyst: `Produce the model (OpenAPI, functional design, ADR) in ${where(mode)}.`,
   architect: `Write architecture documents and ADRs (Markdown + Mermaid) in ${where(mode)}.`,
   backend: 'Implement the US in the Java Modulith backend.',
@@ -15,6 +16,17 @@ const roles = (mode) => ({
 
 const stackBrief = { java: 'backend', angular: 'frontend' };
 
+function governanceProtocol(harness) {
+  return [
+    `Follow ${harness}/docs/governed-workflow.md for the shared governance tools.`,
+    `Keep the run-record at private/harness-runs/<US-id>.json (Git-ignored, mode 0600). Before model or product edits, record the US/readiness sources and run: node ${harness}/scripts/readiness-score.mjs evaluate --root . --record <record> --us <US.md> --assessment private/readiness/<US-id>.json. A score never approves a US.`,
+    `Start execution telemetry and capture the change baseline before edits: node ${harness}/scripts/execution-telemetry.mjs start --root . --record <record> --run <run-id>; node ${harness}/scripts/change-guard.mjs snapshot --root . --record <record> --run <run-id>. Use only approved, US-linked sources with task-context prepare.`,
+    `Prepare approved references only: node ${harness}/scripts/task-context.mjs prepare --root . --record <record> --run <run-id>. Capture sanitized test evidence with node ${harness}/scripts/evidence.mjs capture; see the guide for evidence kinds and required fields.`,
+    `Before advancing, run: node ${harness}/scripts/next.mjs <US-id> --contracts <contracts-path> --record <record> --run <run-id>. Stop on any blocker; never bypass human approval, current evidence or same-revision Java/TypeScript generation.`,
+    `Record decision/correction/intervention events without prompts and check with node ${harness}/scripts/change-guard.mjs check --root . --record <record> --run <run-id> after work. Unexpected changes pause; never revert automatically. Close and report the run; import only real usage within the closed window; absent usage is unavailable, not zero.`,
+  ].join('\n');
+}
+
 export function copilotAgents(harness, stack, mode = 'backend') {
   const files = {};
   for (const [role, desc] of Object.entries(roles(mode))) {
@@ -22,6 +34,7 @@ export function copilotAgents(harness, stack, mode = 'backend') {
     files[`.github/agents/${role}.agent.md`] =
       `---\nname: ${role}\ndescription: ${desc}\n---\n\n` +
       `Follow ${harness}/POLICY.md and the brief at ${harness}/core/briefs/${role}.md.\n` +
+      `${governanceProtocol(harness)}\n` +
       `Mandatory: read .github/skills/coding-guidelines/SKILL.md before any implementation; record assumptions, scope, AC coverage and real check evidence in the handoff/run-record.\n` +
       `When a commit is explicitly authorized, follow .github/skills/conventional-commit/SKILL.md; never commit or push automatically.\n` +
       `Check the proposed message without committing: node ${harness}/gates/conventional-commit.mjs <message-file>.\n` +
@@ -42,6 +55,7 @@ export function devinPrompt(harness, stack, mode = 'backend') {
   const backend = mode === 'backend';
   return [
     `Read ${harness}/POLICY.md and ${harness}/core/briefs/lead.md, then ${harness}/core/briefs/${stackBrief[stack]}.md.`,
+    governanceProtocol(harness),
     'Work on <US-id> in this repo only. Run readiness first; stop on no-go.',
     'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
     'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
@@ -58,7 +72,7 @@ export function devinPrompt(harness, stack, mode = 'backend') {
       ? ['Contract mode: backend-owned. OpenAPI lives in <backend-repo>/openapi; Maven (`./mvnw generate-sources`) generates the Java DTOs and the @team/contracts TypeScript package (needs node/npm; -Dcontracts.ts.skip=true skips it). Never edit generated code.']
       : ['Pin to the contract version stated in the US.']),
     'Run `node .harness/gates.mjs --record <run-record.json>` before review. Do not commit, push or merge.',
-    'Write the run-record to .harness/runs/<US-id>.json and a Jira update text (level 1).',
+    'Keep the run-record in Git-ignored private/harness-runs/<US-id>.json with mode 0600; write Jira update text (level 1) separately.',
     '',
   ].join('\n');
 }

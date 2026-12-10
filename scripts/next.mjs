@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { decide } from './lib/driver.mjs';
 
-// Usage: node next.mjs <US-id> --contracts <contracts-path> [--record <run-record.json>]
+// Usage: node next.mjs <US-id> --contracts <contracts-path> [--record <run-record.json>] [--run <run-id>]
 const args = process.argv.slice(2);
 const us = args[0];
 const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -21,5 +21,10 @@ const usFile = join(resolve(contracts), 'functional', `${us}.md`);
 const recordFile = resolve(opt('--record') ?? join('.harness', 'runs', `${us}.json`));
 const usText = existsSync(usFile) ? readFileSync(usFile, 'utf8') : '';
 const runRecord = existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf8')) : null;
+const usRepository = contractsMode === 'backend' ? 'backend' : (runRecord?.userStoryRepository ?? 'contracts');
+const usRoot = contractsMode === 'backend' ? resolve(contracts, '..') : resolve(contracts);
+const usPath = relative(usRoot, usFile).replace(/\\/g, '/');
 
-console.log(JSON.stringify(decide({ usText, runRecord, contractsMode }), null, 2));
+console.log(JSON.stringify(decide({
+  usText, runRecord, contractsMode, root: process.cwd(), usPath, usRepository, runId: opt('--run'),
+}), null, 2));

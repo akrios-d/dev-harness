@@ -97,6 +97,32 @@ schemas, encoded data or unknown hosts are safe. Synthetic/loopback/public
 documentation examples are permitted; nontext artifacts need manual review.
 See POLICY for external private-profile setup, incident handling and limits.
 
+## Execution and AI usage telemetry
+
+The shared `scripts/execution-telemetry.mjs` CLI links per-run, US, stage,
+agent, gate, decision, correction and human-intervention events to a run-record.
+It stores details only under the consumer's Git-ignored
+`private/harness-telemetry/`. Copilot OpenTelemetry JSON/JSONL usage can be
+imported when the run has explicit start/end events. Missing usage stays
+unavailable, reported zero stays zero, and cost remains unavailable unless a
+dated, explicit tariff is supplied. The CLI does not change consumer wrappers;
+use an explicit harness checkout path when invoking it. See
+[`docs/execution-telemetry.md`](docs/execution-telemetry.md) for its commands,
+data semantics and limitations.
+
+## Evidence-bound workflow controls
+
+The next-step driver requires a deterministic readiness score and current,
+hash-bound evidence before progressing. Backend/frontend implementation for a
+changed contract remains blocked until human approval and Java DTO/TypeScript
+client artifacts match the same OpenAPI revision. Approved task context,
+review proofs, bounded correction and a non-destructive content/scope guard are
+available as shared commands; they do not replace existing gates or human
+approvals. See [`docs/governed-workflow.md`](docs/governed-workflow.md) for
+run-record fields, activation order and CLI syntax, and
+[`docs/arquitetura-global-modernizacao.md`](docs/arquitetura-global-modernizacao.md)
+for the global process view and implementation-status distinctions.
+
 ## Try it now
 
 Start with `examples/two-repo/`: create only `backend` and `frontend` repositories from those folders. `examples/contracts`, `examples/backend` and `examples/frontend` demonstrate the optional three-repo layout. See `examples/README.md`.
@@ -109,7 +135,7 @@ Start with `examples/two-repo/`: create only `backend` and `frontend` repositori
 - `skills/`: curated generic skills (coding, commits, PR, review, conflicts, security, e2e, requirements, socket-pattern). Refresh with `node scripts/sync-skills.mjs <source-skills-dir>`. Stack skills for Java and Angular are in `stacks/`.
 - `gates/`: deterministic checks (Node, no dependencies).
 - `adapters/`: notes per tool; the files are generated into each project by `setup.mjs`.
-- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a US), `sync-skills.mjs`, `intake.mjs` (legacy-migration intake: validates a `specs/` package and its generated user stories, converts them to harness US files and reports blockers).
+- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a US), `execution-telemetry.mjs` (private run log, usage import and report), `readiness-score.mjs`, `evidence.mjs`, `task-context.mjs`, `change-guard.mjs`, `sync-skills.mjs`, `intake.mjs` (legacy-migration intake: validates a `specs/` package and its generated user stories, converts them to harness US files and reports blockers).
 - `docs/PLAN.md`, `docs/PILOT.md`: decisions, roadmap, pilot checklist.
 
 ## Quick start

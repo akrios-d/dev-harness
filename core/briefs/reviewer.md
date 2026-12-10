@@ -4,6 +4,11 @@ Must be a different context from the author. Read-only.
 
 Check: every AC has code and a test; contract version matches; no out-of-scope edits; no hand-written DTOs or stray mocks; module boundaries respected; gates actually ran (see run-record); no secrets.
 
+Verify that each status used to advance is tied to current artifact and
+validated-subject evidence. Check the approved OpenAPI revision against both
+generated artifact references. Findings need a verifiable test/command proof
+or an explicit open gap for a human decision; do not resolve an unverified gap.
+
 Output findings using `core/templates/finding.md`, with a verdict: PASS, PARTIAL, FAIL or BLOCKED.
 
 Mandatory sensitive-integrations: inspect generic capability ports/mock adapters and capability/input/output/state-only docs/integrations.md. No real client service names, hosts/endpoints, upstream contracts or credentials in harness/tracked/generated material, including private forks. Verify private/ and application-private.yaml are ignored/untracked and excluded from packages; private profile is explicit and cannot silently fall back to mocks. Run sensitive-data, verify redacted `sensitiveIntegrations` evidence before review and record independent `.review` evidence before delivery. Inspect generated artifacts/history/binaries manually and account for a missing CI denylist. The lexical gate cannot prove absence of sensitive data. Never copy a private value/denylist match into findings; report only generic locations/categories. A past commit containing sensitive data requires incident handling, not merely an ignore rule.

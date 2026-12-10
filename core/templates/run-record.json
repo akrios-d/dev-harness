@@ -2,13 +2,42 @@
   "us": "US-000",
   "repo": "backend|frontend|contracts",
   "contractVersion": "0.0.0",
-  "modelApproval": { "status": "pending", "approvedBy": "", "evidence": "" },
+  "modelApproval": {
+    "status": "pending",
+    "approvedBy": "",
+    "evidence": "",
+    "evidenceRef": null,
+    "sourcePath": "",
+    "sourceRepository": null,
+    "revision": "",
+    "approvedVersion": ""
+  },
+  "userStoryRepository": null,
+  "evidenceRoots": {},
+  "scope": { "allowedPaths": [] },
+  "readinessSources": [],
+  "readinessAssessment": null,
+  "contractGeneration": {
+    "status": "pending",
+    "sourceRevision": "",
+    "javaArtifactRef": null,
+    "typescriptArtifactRef": null
+  },
   "gates": {
     "dor": "pending",
     "readyForReview": "pending",
     "dod": "pending"
   },
   "checks": [],
+  "evidenceArtifacts": [],
+  "contextSources": [],
+  "reviewFindings": [],
+  "recovery": { "attempts": 0, "failures": [] },
+  "humanApprovals": {
+    "readiness": { "status": "pending", "approvedBy": "", "evidence": "", "evidenceRef": null },
+    "dod": { "status": "pending", "approvedBy": "", "evidence": "", "evidenceRef": null }
+  },
+  "executionTelemetry": { "runs": [] },
   "codingGuidelines": {
     "assumptions": [],
     "successCriteria": [],

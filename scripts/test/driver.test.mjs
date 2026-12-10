@@ -54,7 +54,10 @@ test('walks gates -> review -> approval -> delivery', () => {
   assert.equal(decide({ usText: t, runRecord: rec({}) }).step, 'gates');
   assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go' }) }).step, 'review');
   assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go' }, 'x') }).step, 'approval');
-  assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go', dod: 'go' }, 'x') }).step, 'delivery');
+  const ready = rec({ readyForReview: 'go', dod: 'go' }, 'x');
+  assert.equal(decide({ usText: t, runRecord: ready }).step, 'approval');
+  ready.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
+  assert.equal(decide({ usText: t, runRecord: ready }).step, 'delivery');
 });
 
 test('story marked Readiness: blocked is no-go', () => {
@@ -86,6 +89,8 @@ test('mandatory Socket, reviewer conformity and authorized commit evidence canno
   record.conventionalCommit = { authorized: true, status: 'pending', evidence: '' };
   assert.equal(next().step, 'gates');
   record.conventionalCommit = { authorized: true, status: 'go', evidence: 'message format passes; approved by human' };
+  assert.equal(next().step, 'approval');
+  record.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
   assert.equal(next().step, 'delivery');
 });
 
@@ -93,7 +98,7 @@ test('backend-owned version does not imply model approval; separate repo behavio
   const input = { usText: us({ version: '1.2.0' }), contractsMode: 'backend' };
   assert.equal(decide(input).step, 'model');
   assert.equal(decide({ ...input, runRecord: { modelApproval: { status: 'go' } } }).step, 'model');
-  const approved = { modelApproval: { status: 'go', approvedBy: 'human reviewer', evidence: 'approved model PR' } };
+  const approved = { modelApproval: { status: 'go', approvedBy: 'human reviewer', evidence: 'approved model PR', evidenceRef: 'model-proof' } };
   assert.equal(decide({ ...input, runRecord: approved }).step, 'gates');
   assert.equal(decide({ usText: input.usText }).step, 'implement');
   assert.equal(decide({ usText: us({ impact: 'none' }), contractsMode: 'backend' }).step, 'implement');
@@ -109,11 +114,11 @@ test('next CLI detects backend-owned docs and setup mode, with an explicit repo 
   const cli = resolve(dirname(fileURLToPath(import.meta.url)), '../next.mjs');
   const next = (args = []) => JSON.parse(execFileSync(process.execPath,
     [cli, 'US-1', '--contracts', docs, ...args], { cwd: root, encoding: 'utf8' }));
-  assert.equal(next().step, 'model');
-  assert.equal(next(['--contracts-mode', 'repo']).step, 'implement');
+  assert.equal(next().step, 'readiness-score');
+  assert.equal(next(['--contracts-mode', 'repo']).step, 'readiness-score');
   mkdirSync(join(root, '.harness'));
   writeFileSync(join(root, '.harness/install.json'), '{"contractsMode":"backend"}');
-  assert.equal(next().role, 'human');
+  assert.equal(next().step, 'readiness-score');
 });
 
 test('backend runs cannot reach review or delivery without passing, reviewer-verified security evidence', () => {
@@ -135,14 +140,17 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
   assert.equal(decide({ usText: t, runRecord: rec(blocked) }).step, 'gates');
   assert.equal(decide({ usText: t, runRecord: rec(sec()) }).step, 'review');
   const verified = sec({ review: { status: 'go', evidence: 'reviewer re-read report against diff' } });
-  assert.equal(decide({ usText: t, runRecord: rec(verified) }).step, 'delivery');
+  const delivery = rec(verified);
+  assert.equal(decide({ usText: t, runRecord: delivery }).step, 'approval');
+  delivery.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
+  assert.equal(decide({ usText: t, runRecord: delivery }).step, 'delivery');
 });
 
 test('frontend runs in both layouts require passing business-rule evidence before review and ownership verification before delivery', () => {
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
       repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
-      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR' },
+      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR', evidenceRef: 'model-proof' },
       codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
         review: { status: 'go', evidence: 'reviewed scope and execution' } },
       socketPattern: { status: 'go', evidence: 'gate log' },
@@ -167,6 +175,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
     record.gates.dod = 'pending';
     assert.equal(next().step, 'approval');
     record.gates.dod = 'go';
+    record.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
     assert.equal(next().step, 'delivery');
     record.frontendBusinessRules.status = 'no-go';
     assert.equal(next().step, 'gates');
@@ -177,7 +186,7 @@ test('backend review/delivery require passing YAML configuration evidence in eit
   for (const contractsMode of ['repo', 'backend']) {
     const record = {
       repo: 'backend', reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
-      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
+      modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec', evidenceRef: 'model-proof' },
       codingGuidelines: { assumptions: [], successCriteria: ['YAML configuration'], scopeReview: 'configuration only', unverified: [],
         review: { status: 'go', evidence: 'reviewed' } },
       socketPattern: { status: 'go', evidence: 'gate log' },
@@ -201,6 +210,7 @@ test('backend review/delivery require passing YAML configuration evidence in eit
     record.gates.dod = 'pending';
     assert.equal(next().step, 'approval');
     record.gates.dod = 'go';
+    record.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
     assert.equal(next().step, 'delivery');
     record.springConfigYaml.status = 'no-go';
     assert.equal(next().step, 'gates');
@@ -212,7 +222,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
     for (const repo of ['backend', 'frontend']) {
       const record = {
         repo, reviewer: 'distinct-context', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), sensitiveIntegrations: sensitiveIntegrations(),
-        modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
+        modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec', evidenceRef: 'model-proof' },
         codingGuidelines: { assumptions: [], successCriteria: ['observable behavior'], scopeReview: 'observability only',
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
         checks: [{ command: 'observability gate', status: 'go', evidence: 'log' }],
@@ -244,6 +254,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
       record.gates.dod = 'pending';
       assert.equal(next().step, 'approval');
       record.gates.dod = 'go';
+      record.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
       assert.equal(next().step, 'delivery');
       record.observability.status = 'no-go';
       assert.equal(next().step, 'gates');
@@ -261,7 +272,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
     for (const repo of ['backend', 'frontend', 'contracts']) {
       const record = {
         repo, gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-context',
-        modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved generic spec' },
+        modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved generic spec', evidenceRef: 'model-proof' },
         codingGuidelines: { assumptions: [], successCriteria: ['generic integrations'], scopeReview: 'privacy only',
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
         checks: [{ command: 'sensitive-data', status: 'go', evidence: 'redacted log' }],
@@ -289,6 +300,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
       record.sensitiveIntegrations.review = { status: 'go', evidence: '<placeholder>' };
       assert.equal(next().step, 'review');
       record.sensitiveIntegrations = sensitiveIntegrations();
+      record.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
       assert.equal(next().step, 'delivery');
       record.sensitiveIntegrations.status = 'no-go';
       assert.equal(next().step, 'gates');

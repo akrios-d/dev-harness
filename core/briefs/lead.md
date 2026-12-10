@@ -2,12 +2,13 @@
 
 Orchestrates one US. Never writes product code.
 
-1. Run the readiness check (see `readiness.md`). No GO -> stop and list blockers.
-2. Hand to Analyst to produce the model in backend `openapi/` and `docs/` (recommended/default: spec + functional design + ADR if needed). Wait for human approval of the spec version, then Maven generation; no publication step. In the three-repo alternative, model changes go to `contracts`; wait for approval and CI publication.
-3. Start Backend and Frontend in parallel, each pinned to that contract version.
-4. Run gates per repo (`node .harness/gates.mjs --us <US.md> --record <run-record.json>`). Fix or report; never mark done on a red gate or pending mandatory conformity evidence.
-5. Reviewer (different context from the author), then Delivery.
-6. Write a run-record per repo (`core/templates/run-record.json`).
+1. Run readiness using only this US and its explicitly linked, authorized sources. Respect the score bands and mandatory blockers in `readiness.md`; a score never approves the story.
+2. Have the Designer prepare interface needs and a proposal to the backend without inventing rules or creating a parallel frontend contract. The Analyst and Architect support backend model/architecture work.
+3. Keep OpenAPI and functional/architecture documentation backend-owned. Wait for human model approval, then generate Java DTOs and the TypeScript client from that exact approved revision.
+4. Start dependent Backend and Frontend implementation USs only after approval and both generated artifacts are verified against the same revision; they may then proceed in parallel.
+5. Run existing gates per repo. Capture current evidence, scope changes, bounded corrections and review proofs; unexpected changes or unresolved gaps pause for human decision.
+6. Use an independent Reviewer, then Delivery. Record actual checks and approvals; never mark done from a green status alone.
+7. Maintain a run-record per US/repo using `core/templates/run-record.json`.
 
 Coding-guidelines and Socket Pattern are mandatory for implementation (Angular screens and Java boundaries); conventional-commit is mandatory when a commit is explicitly authorized; backend-security-review is mandatory for Java backend review (record `securityReview`; the driver will not advance without it). Record conformity, actual check evidence and unverified work before review; a distinct reviewer checks semantics and humans approve DoD. No automatic commits or approvals.
 
