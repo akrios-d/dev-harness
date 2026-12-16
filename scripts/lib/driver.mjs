@@ -2,6 +2,7 @@
 import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
 import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
+import { checkVisualFidelityEvidence } from '../../gates/visual-fidelity.mjs';
 import { checkSpringConfigYamlEvidence } from '../../gates/spring-config-yaml.mjs';
 import { checkTestingEvidence } from '../../gates/test-presence.mjs';
 import { checkObservabilityEvidence } from '../../gates/observability.mjs';
@@ -141,6 +142,8 @@ export function decide({
   if (runRecord.repo === 'frontend') {
     const ownership = checkFrontendBusinessRulesEvidence(runRecord);
     if (!ownership.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory frontend-business-rules evidence is incomplete or failing.', blockers: ownership.findings };
+    const visual = checkVisualFidelityEvidence(runRecord);
+    if (!visual.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory visual-fidelity evidence (layout vs approved reference, accessibility) is incomplete or failing.', blockers: visual.findings };
   }
   if (['backend', 'frontend'].includes(runRecord.repo)) {
     const testing = checkTestingEvidence(runRecord);
@@ -161,6 +164,9 @@ export function decide({
   }
   if (runRecord.repo === 'frontend' && (runRecord.frontendBusinessRules?.review?.status !== 'go' || !runRecord.frontendBusinessRules.review.evidence?.trim())) {
     return { step: 'review', role: 'reviewer', reason: 'Backend ownership of all business rules needs independent reviewer evidence; lexical success is not semantic proof.' };
+  }
+  if (runRecord.repo === 'frontend' && (runRecord.visualFidelity?.review?.status !== 'go' || !runRecord.visualFidelity.review.evidence?.trim())) {
+    return { step: 'review', role: 'reviewer', reason: 'Visual fidelity needs independent reviewer evidence (accepted diffs, limits, not-applicable reasons); a passing report is not proof.' };
   }
   if (['backend', 'frontend'].includes(runRecord.repo) && (runRecord.observability?.review?.status !== 'go' || !runRecord.observability.review.evidence?.trim())) {
     return { step: 'review', role: 'reviewer', reason: 'Observability needs independent runtime and privacy verification evidence; the lexical gate is not proof.' };

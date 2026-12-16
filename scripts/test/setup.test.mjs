@@ -71,7 +71,11 @@ test('setup delivers all three mandatory skills to both stacks', (t) => {
   for (const stack of ['java', 'angular']) {
     const target = join(root, stack);
     const names = installSkills(harness, target, stack);
-    assert.deepEqual(names, ['coding-guidelines', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])]);
+    assert.deepEqual(names, ['coding-guidelines', 'client-rules', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])]);
+    assert.ok(existsSync(join(target, '.github/skills/client-rules/references/README.md')));
+    for (const prompt of [devinPrompt(harness, stack), ...Object.values(copilotAgents(harness, stack))]) assert.match(prompt, /client-rules\/SKILL\.md/);
+    assert.equal(/ds-lookup\.mjs/.test(devinPrompt(harness, stack)), stack === 'angular');
+    assert.equal(/visual-fidelity/.test(devinPrompt(harness, stack)), stack === 'angular');
     assert.equal(existsSync(join(target, '.github/skills/backend-security-review/SKILL.md')), stack === 'java');
     assert.equal(/backend-security-review/.test(devinPrompt(harness, stack)), stack === 'java');
     assert.equal(/backend-security-review/.test(copilotAgents(harness, stack)['.github/agents/reviewer.agent.md']), stack === 'java');

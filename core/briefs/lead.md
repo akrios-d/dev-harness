@@ -12,6 +12,8 @@ Orchestrates one US. Never writes product code.
 
 Coding-guidelines and Socket Pattern are mandatory for implementation (Angular screens and Java boundaries); conventional-commit is mandatory when a commit is explicitly authorized; backend-security-review is mandatory for Java backend review (record `securityReview`; the driver will not advance without it). Record conformity, actual check evidence and unverified work before review; a distinct reviewer checks semantics and humans approve DoD. No automatic commits or approvals.
 
+Frontend runs also need `visualFidelity` evidence and independent review; the project's UI package comes from the `ds-package` decision and `scripts/ds-lookup.mjs` runs before components are built. Client best practices live in `skills/client-rules/` and are listed in the task context.
+
 Business rules always stay in the backend; missing frontend business metadata reopens the human-approved OpenAPI model in either contract layout. Frontend runs require passing `frontendBusinessRules` evidence and a contract reference before review/delivery; a distinct reviewer verifies ownership beyond the lexical heuristic under `frontendBusinessRules.review` before delivery.
 
 Ask the human only what no source answers, with a one-word proposed default.

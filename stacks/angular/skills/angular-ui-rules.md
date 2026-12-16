@@ -20,4 +20,4 @@ Reviewed by the reviewer (not scriptable yet):
 - Responsive from 320px; touch targets at least 44px; respect `prefers-reduced-motion`.
 - All text through i18n; layouts tolerate longer translations.
 
-When the client Design System arrives, add its tokens and components under `stacks/angular/design-system/` and run the `ui-ux-audit` skill against them.
+Layout and accessibility are measured, not only reviewed: run the visual-fidelity gate (`stacks/angular/visual-fidelity.md`). With a configured Design System package, run `scripts/ds-lookup.mjs` first (`stacks/angular/design-system/README.md`) and the `ui-ux-audit` skill against it. Client rules (`skills/client-rules/SKILL.md`) outrank these generic rules, never security/privacy.

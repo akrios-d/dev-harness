@@ -15,6 +15,8 @@ const us = (o = {}) => `# US-1
 `;
 const testing = () => ({ status: 'go', command: 'npm test', result: '12 passed, 0 failed',
   coverage: { happy: 'AC-01 test', validation: 'N/A: no input', error: 'AC-02 test' } });
+const visual = () => ({ status: 'go', evidence: 'visual-fidelity: PASS, log', reference: 'US-001 approved screenshot', report: 'visual-report.json',
+  screens: ['order'], review: { status: 'go', evidence: 'reviewer re-read report, limits and screenshots' } });
 const observability = () => ({ status: 'go', evidence: 'observability gate PASS log', signals: 'runtime trace/metrics log',
   privacy: 'allowlisted payload inspection log', review: { status: 'go', evidence: 'independent runtime/privacy verification' } });
 const sensitiveIntegrations = () => ({ status: 'go', evidence: 'sensitive-data PASS; generic ports/mocks/private ignores verified',
@@ -74,6 +76,7 @@ test('ready-for-review flag cannot bypass mandatory evidence or missing AC cover
 test('mandatory Socket, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
   const record = {
     repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+    visualFidelity: visual(),
     frontendBusinessRules: { status: 'go', evidence: 'lexical gate log', contract: 'approved spec v1.0.0',
       review: { status: 'go', evidence: 'backend ownership traced to approved spec' } },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
@@ -151,6 +154,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
     const record = {
       repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec PR', evidenceRef: 'model-proof' },
+      visualFidelity: visual(),
       codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
         review: { status: 'go', evidence: 'reviewed scope and execution' } },
       socketPattern: { status: 'go', evidence: 'gate log' },
@@ -229,6 +233,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
         acCoverage: { 'AC-01': { tests: ['observability test'], status: 'go' } },
         socketPattern: { status: 'go', evidence: 'log' },
         springConfigYaml: { status: 'go', evidence: 'log' },
+        visualFidelity: visual(),
         frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec',
           review: { status: 'go', evidence: 'ownership verified' } },
         securityReview: { mode: 'diff', scope: 'observability change', stack: 'Java', report: 'report ref',
@@ -279,6 +284,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
         acCoverage: { 'AC-01': { tests: ['privacy test'], status: 'go' } },
         socketPattern: { status: 'go', evidence: 'log' }, testing: testing(), observability: observability(),
         springConfigYaml: { status: 'go', evidence: 'log' },
+        visualFidelity: visual(),
         frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved generic spec',
           review: { status: 'go', evidence: 'ownership verified' } },
         securityReview: { mode: 'diff', scope: 'generic mocks change', stack: 'Java', report: 'redacted report',
@@ -315,9 +321,30 @@ test('testing evidence (command, result, happy/validation/error coverage) blocks
     codingGuidelines: { assumptions: [], successCriteria: ['tests'], scopeReview: 'scope', unverified: [], review: { status: 'go', evidence: 'reviewed' } },
     checks: [{ command: 'npm test', status: 'go', evidence: 'log' }], acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
     socketPattern: { status: 'go', evidence: 'log' },
+    visualFidelity: visual(),
     frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } } };
   for (const bad of [{ status: 'pending' }, { command: '' }, { result: '<result>' }, { coverage: { happy: 'x', validation: '', error: 'y' } }]) {
     const next = decide({ usText: us({ version: '1.0.0' }), contractsMode: 'repo', runRecord: { ...record, testing: { ...testing(), ...bad } } });
     assert.match(next.reason, /Mandatory testing evidence/);
   }
+});
+
+test('frontend visual fidelity: evidence blocks gates, partial needs human-accepted diffs, review is independent', () => {
+  const record = {
+    repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
+    frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } },
+    codingGuidelines: { assumptions: [], successCriteria: ['display'], scopeReview: 'UI', unverified: [], review: { status: 'go', evidence: 'ok' } },
+    socketPattern: { status: 'go', evidence: 'log' }, checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
+    acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
+  };
+  const next = () => decide({ usText: us({ version: '1.0.0' }), runRecord: record });
+  assert.match(next().reason, /visual-fidelity/);
+  record.visualFidelity = { ...visual(), status: 'partial', acceptedDiffs: [], review: undefined };
+  assert.match(next().reason, /visual-fidelity/);
+  record.visualFidelity = { ...visual(), status: 'partial', limits: { maxDiffRatio: 0.02 },
+    acceptedDiffs: [{ id: 'd1', screen: 'order', reason: 'font hinting', acceptedBy: 'designer', evidence: 'ticket' }], review: undefined };
+  assert.equal(next().step, 'review');
+  assert.match(next().reason, /Visual fidelity/);
+  record.visualFidelity.review = { status: 'go', evidence: 'reviewed accepted diffs' };
+  assert.equal(next().step, 'approval');
 });

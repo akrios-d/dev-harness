@@ -16,6 +16,9 @@
 - Unverified work / manual checks (explicitly none if none):
 - Backend security review (Java backend): scope/mode, report location, verdict, counts, findings (SEC-nn, criticality, confidence, location, introduced by change), checked/not checked, reviewer verification evidence (recorded evidence is not human approval):
 - Backend-owned business rules (frontend): frontend-business-rules command, status and log; approved OpenAPI reference for business data/constraints/defaults/validation decisions; distinct reviewer evidence tracing all rules to backend ownership, including heuristic blind spots (`frontendBusinessRules` and `.review`; no not-applicable bypass; human approvals still required):
+- Visual fidelity (frontend): reference screenshot, report, limits, result (go/partial), human-accepted known diffs, axe summary, distinct reviewer evidence:
+- Design System lookup (frontend): package (decision), screens -> provided / project / to build / pending design decision:
+- Client rules applied (documents from the task-context manifest; any not applied and why):
 - Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
 - Tests: files present per screen/module (`test-presence`); `testing` command/result; happy/validation/error coverage per US.
 - Seed/mock separation (Java): seed/demo data and mocks in `infrastructure/seed|mock`, profile-gated; gate `seed-mock-separation` result.

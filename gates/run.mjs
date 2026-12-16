@@ -11,6 +11,7 @@ import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
+import { checkVisualFidelity, checkVisualFidelityEvidence } from './visual-fidelity.mjs';
 import { checkTestPresence, checkTestingEvidence } from './test-presence.mjs';
 import { checkSeedMockSeparation } from './seed-mock-separation.mjs';
 import { checkSpringConfigYaml, checkSpringConfigYamlEvidence } from './spring-config-yaml.mjs';
@@ -102,6 +103,11 @@ if (stack === 'java') {
 if (stack === 'angular') {
   if (recordIdx >= 0) results.push(checkFrontendBusinessRulesEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
   else console.log('PENDING frontend-business-rules-evidence: pass --record <run-record.json> before Ready for Review');
+  if (recordIdx >= 0) {
+    const record = JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'));
+    results.push(checkVisualFidelityEvidence(record));
+    results.push(checkVisualFidelity(root, record));
+  } else console.log('PENDING visual-fidelity: pass --record <run-record.json> (with visualFidelity.report) before Ready for Review');
 }
 const messageIdx = args.indexOf('--message-file');
 if (messageIdx >= 0) results.push(checkConventionalCommit(readFileSync(args[messageIdx + 1], 'utf8')));

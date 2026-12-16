@@ -83,6 +83,17 @@
     "contract": "",
     "review": { "status": "pending", "evidence": "" }
   },
+  "visualFidelity": {
+    "status": "pending",
+    "evidence": "",
+    "reference": "",
+    "report": "",
+    "screens": [],
+    "limits": { "maxDiffRatio": 0.02, "maxAcceptedDiffRatio": 0.05, "maxKnownDiffs": 5 },
+    "acceptedDiffs": [],
+    "review": { "status": "pending", "evidence": "" }
+  },
+  "designSystem": { "package": "", "lookup": "", "pendingDecisions": [] },
   "conventionalCommit": { "status": "pending", "authorized": false, "messageFile": null, "evidence": "" },
   "acCoverage": { "AC-01": { "tests": [], "status": "pending" } },
   "reviewer": null,

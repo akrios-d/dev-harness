@@ -36,12 +36,14 @@ export function copilotAgents(harness, stack, mode = 'backend') {
       `Follow ${harness}/POLICY.md and the brief at ${harness}/core/briefs/${role}.md.\n` +
       `${governanceProtocol(harness)}\n` +
       `Mandatory: read .github/skills/coding-guidelines/SKILL.md before any implementation; record assumptions, scope, AC coverage and real check evidence in the handoff/run-record.\n` +
+      `Client rules: read the documents listed under 'Client rules' in the task-context manifest (.github/skills/client-rules/SKILL.md). They outrank generic best practices, never security, privacy or backend business-rule ownership; reviewers apply them to the diff.\n` +
       `When a commit is explicitly authorized, follow .github/skills/conventional-commit/SKILL.md; never commit or push automatically.\n` +
       `Check the proposed message without committing: node ${harness}/gates/conventional-commit.mjs <message-file>.\n` +
       `Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.\n` +
       `OBSERVABILITY is mandatory (POLICY): run observability; record observability status/evidence/signals/privacy before review and independent .review verification before delivery. Verify live traceparent correlation, metrics and privacy; lexical success is not runtime proof. No PII/secrets/full NIF in telemetry.\n` +
       `Mandatory sensitive-integrations: generic capability ports + mock adapters only; docs/integrations.md contains capability/input/output/state. Real client integration names/hosts/paths/contracts/credentials stay only in ignored private/ and application-private.yaml with explicit private profile, never tracked/generated artifacts or reports. Run sensitive-data; record sensitiveIntegrations status/evidence before review and independent .review before delivery. Lexical success is not proof; see POLICY.\n` +
       (stack === 'angular' ? `Every Angular screen must follow .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md; run the socket-pattern gate.\n` : '') +
+      (stack === 'angular' ? `Before building a component run node ${harness}/scripts/ds-lookup.mjs (package from the ds-package decision, designSystem.package in the run-record): use what the Design System provides, reuse project pieces, build only the gap, leave design questions pending. Run visual-fidelity (layout vs approved screenshot + axe); record visualFidelity (partial only with human-accepted diffs within the limits) and independent .review before delivery.\n` : '') +
       (stack === 'angular' ? `Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.\n` : '') +
       (stack === 'java' ? `Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record; BLOCK MERGE/FIX BEFORE MERGE verdicts stop review.\n` : '') +
       (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
@@ -58,11 +60,13 @@ export function devinPrompt(harness, stack, mode = 'backend') {
     governanceProtocol(harness),
     'Work on <US-id> in this repo only. Run readiness first; stop on no-go.',
     'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
+    'Client rules: read the documents listed under Client rules in the task-context manifest (.github/skills/client-rules/SKILL.md); they outrank generic best practices, never security, privacy or backend business-rule ownership.',
     'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
     "Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.",
     'OBSERVABILITY is mandatory (POLICY): run observability; record observability status/evidence/signals/privacy before review and independent .review verification before delivery. Verify live traceparent correlation, metrics and privacy; lexical success is not runtime proof. No PII/secrets/full NIF in telemetry.',
     'Mandatory sensitive-integrations: generic capability ports + mock adapters only; docs/integrations.md contains capability/input/output/state. Real client integration names/hosts/paths/contracts/credentials stay only in ignored private/ and application-private.yaml with explicit private profile, never tracked/generated artifacts or reports. Run sensitive-data; record sensitiveIntegrations status/evidence before review and independent .review before delivery. Lexical success is not proof; see POLICY.',
     ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md. Run the socket-pattern gate.`] : []),
+    ...(stack === 'angular' ? [`Before building a component run node ${harness}/scripts/ds-lookup.mjs (ds-package decision / designSystem.package); build only the gap. Run visual-fidelity (layout vs approved screenshot + axe); record visualFidelity (partial only with human-accepted diffs within limits) and independent .review before delivery.`] : []),
     ...(stack === 'angular' ? ['Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.'] : []),
     ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
     ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
@@ -78,7 +82,7 @@ export function devinPrompt(harness, stack, mode = 'backend') {
 }
 
 export function installSkills(harness, target, stack) {
-  const names = ['coding-guidelines', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])];
+  const names = ['coding-guidelines', 'client-rules', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])];
   for (const name of names) {
     const destination = join(target, '.github', 'skills', name);
     mkdirSync(destination, { recursive: true });

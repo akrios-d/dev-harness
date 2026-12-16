@@ -10,6 +10,7 @@ Produce a bounded decomposition and a backend change proposal that identifies:
 - Data inputs, outputs, validation/error responses and capabilities the interface needs from the backend.
 - Existing approved contract coverage versus fields/operations that appear missing.
 - Dependencies, open questions, assumptions and proposed alternatives, each clearly distinguished.
+- For UI work: the approved reference screenshot per screen and, per screen, the Design System pieces needed (input for `scripts/ds-lookup.mjs`); open design questions stay pending for a human.
 
 Send proposed contract changes to the backend model owner. Do not define a
 frontend-owned copy of the API, invent business rules/defaults/limits, or treat

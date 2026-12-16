@@ -3,6 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFile
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { verifyEvidenceArtifacts } from './evidence-facts.mjs';
 import { ensurePrivateDirectories, privateFile } from './private-store.mjs';
+import { clientRuleDocs } from './client-rules.mjs';
 
 const PRIVATE = /(^|\/)(?:private|node_modules|dist)(\/|$)/;
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -60,6 +61,7 @@ export function prepareTaskContext({ root = process.cwd(), record, runId }) {
     return { id: source.id, ...resolved, anchors: source.anchors ?? [], evidenceRef: source.evidenceRef };
   });
   if (!sources.length) throw new Error('no approved context sources are linked to this US');
+  const clientRules = clientRuleDocs(root, record.repo);
   const manifest = [
     `# Approved context manifest: ${record.us}`,
     '',
@@ -74,6 +76,12 @@ export function prepareTaskContext({ root = process.cwd(), record, runId }) {
       `- Approval evidence reference: ${source.evidenceRef}`,
       '',
     ].join('\n')),
+    ...(clientRules.length ? [
+      '## Client rules',
+      'Read these before writing or reviewing code. They outrank generic best practices, never security, privacy or backend ownership of business rules.',
+      ...clientRules.map((doc) => `- ${doc.title}: ${doc.path} (applies-to: ${doc.appliesTo.join(', ')}; SHA-256: ${doc.sha256})`),
+      '',
+    ] : []),
   ].join('\n');
   const output = privateFile(root, `private/harness-context/${record.us}/${runId}.md`);
   const temp = `${output.file}.${process.pid}.tmp`;
@@ -81,5 +89,5 @@ export function prepareTaskContext({ root = process.cwd(), record, runId }) {
   mkdirSync(resolve(output.file, '..'), { recursive: true, mode: 0o700 });
   writeFileSync(temp, manifest, { flag: 'wx', mode: 0o600 });
   renameSync(temp, output.file);
-  return { manifest: output.relativePath, sourceCount: sources.length, runId, userStory: record.us };
+  return { manifest: output.relativePath, sourceCount: sources.length, clientRuleCount: clientRules.length, runId, userStory: record.us };
 }

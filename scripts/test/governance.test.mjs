@@ -357,6 +357,9 @@ test('driver enforces readiness scoring and contract-release prerequisites befor
 
 test('context manifest contains approved references only and rejects unlinked sources', (t) => {
   const { root, record } = fixture(t, { privateIgnore: true });
+  mkdirSync(join(root, '.github/skills/client-rules/references'), { recursive: true });
+  writeFileSync(join(root, '.github/skills/client-rules/references/naming.md'), '---\ntitle: Naming conventions\napplies-to: backend, reviewer\n---\nSecret body text\n');
+  writeFileSync(join(root, '.github/skills/client-rules/references/other.md'), '---\ntitle: Frontend only\napplies-to: frontend\n---\nbody\n');
   record.contextSources = [{
     id: 'story', path: 'docs/functional/US-001.md', sha256: record.evidenceArtifacts[0].subjects[0].sha256,
     approvalStatus: 'approved', approvedBy: 'reviewer', evidenceRef: 'story-approval', linkedUserStories: ['US-001'],
@@ -365,6 +368,9 @@ test('context manifest contains approved references only and rejects unlinked so
   const result = prepareTaskContext({ root, record, runId: 'run-context' });
   const manifest = readFileSync(join(root, result.manifest), 'utf8');
   assert.match(manifest, /SHA-256/);
+  assert.equal(result.clientRuleCount, record.repo === 'backend' ? 1 : 0);
+  if (record.repo === 'backend') assert.match(manifest, /Naming conventions/);
+  assert.doesNotMatch(manifest, /Frontend only|Secret body text/);
   assert.doesNotMatch(manifest, /The order result is displayed/);
   record.contextSources[0].linkedUserStories = ['US-OTHER'];
   assert.throws(() => prepareTaskContext({ root, record, runId: 'run-unlinked' }), /not approved and linked/);
