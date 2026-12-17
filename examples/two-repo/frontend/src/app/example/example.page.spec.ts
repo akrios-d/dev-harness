@@ -33,7 +33,7 @@ function setup() {
 }
 
 describe('ExamplePage', () => {
-  // US-EXAMPLE/AC-01
+  // example/read-an-example/existing-id
   it('shows the example returned by the API', async () => {
     const { fixture, http } = setup();
     http.expectOne('/examples/').flush({ id: '1', name: 'First example' });
@@ -42,7 +42,7 @@ describe('ExamplePage', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('First example');
   });
 
-  // US-EXAMPLE/AC-02
+  // example/read-an-example/unknown-id
   it('shows a not-found message on 404', async () => {
     const { fixture, http } = setup();
     http.expectOne('/examples/').flush(null, { status: 404, statusText: 'Not Found' });

@@ -1,4 +1,4 @@
-# Handoff: US-xxx
+# Handoff: <change>
 
 - From / To:
 - Contract version:
@@ -20,7 +20,7 @@
 - Design System lookup (frontend): package (decision), screens -> provided / project / to build / pending design decision:
 - Client rules applied (documents from the task-context manifest; any not applied and why):
 - Socket Pattern (Angular screens): screen -> contracts/viewmodel/component; gate evidence; non-screen components explicitly not-applicable:
-- Tests: files present per screen/module (`test-presence`); `testing` command/result; happy/validation/error coverage per US.
+- Tests: files present per screen/module (`test-presence`); `testing` command/result; happy/validation/error coverage per change.
 - Seed/mock separation (Java): seed/demo data and mocks in `infrastructure/seed|mock`, profile-gated; gate `seed-mock-separation` result.
 - Screen layout (Angular): one folder per screen (`<screen>/<screen>.{contracts,viewmodel,page}.ts` + `.page.html`); socket-pattern result.
 - Socket Pattern (Java boundaries): module -> root inbound port/use case/internal outbound ports/adapters; framework-free domain; gate evidence:

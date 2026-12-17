@@ -47,7 +47,7 @@ class ExampleControllerTest {
     }
 
     @Test
-    @Tag("US-EXAMPLE/AC-01")
+    @Tag("example/read-an-example/existing-id")
     void shouldReturnExampleWhenIdExists() throws Exception {
         mvc.perform(get("/examples/1"))
             .andExpect(status().isOk())
@@ -56,7 +56,7 @@ class ExampleControllerTest {
     }
 
     @Test
-    @Tag("US-EXAMPLE/AC-02")
+    @Tag("example/read-an-example/unknown-id")
     void shouldReturn404WhenIdIsUnknown() throws Exception {
         mvc.perform(get("/examples/unknown")).andExpect(status().isNotFound());
     }

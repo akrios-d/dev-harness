@@ -1,6 +1,6 @@
 # Example (clone and try)
 
-A tiny end-to-end sample of the flow: `US-EXAMPLE` -> contract -> backend and frontend.
+A tiny end-to-end sample of the flow: change `read-example` -> contract -> backend and frontend.
 **Start with [two-repo/](two-repo/README.md) (recommended/default)**: backend owns
 `openapi/` and `docs/`; Maven generates Java DTOs and the TypeScript client.
 The three sibling folders below are the explicit **three-repo alternative**,
@@ -123,7 +123,7 @@ wiring/export, log redaction or management security; see POLICY for blind spots.
 
 | Folder | What it is |
 | --- | --- |
-| `contracts/` | OpenAPI (`openapi/example.yaml`), the user story (`functional/US-EXAMPLE.md`), CI, DTO and TS generation. |
+| `contracts/` | OpenAPI (`openapi/example.yaml`), the OpenSpec change (`openspec/changes/read-example`), CI, DTO and TS generation. |
 | `backend/` | Java 21, Spring Boot 4, Maven wrapper, Spring Modulith. Serves `GET /examples/{id}` on port 8089. Module layout: public API at the root, `web` internals. |
 | `frontend/` | Angular 21, Transloco (en/pt), generated types, accessibility lint. Dev server proxies `/examples` to the backend. |
 
@@ -134,17 +134,17 @@ wiring/export, log redaction or management security; see POLICY for blind spots.
 cd contracts && npm install && npm run lint && npm run generate:ts && ./mvnw -B install && cd ..
 
 # 2. Backend gate (build, tests, Modulith verify) + AC traceability
-cd backend && node ../../gates/run.mjs --stack java --us ../contracts/functional/US-EXAMPLE.md && cd ..
+cd backend && node ../../gates/run.mjs --stack java --change read-example --openspec ../contracts/openspec && cd ..
 
 # 3. Frontend gate (lint, tests, build, no hand-written DTOs, i18n parity) + AC traceability
-cd frontend && npm install && node ../../gates/run.mjs --stack angular --us ../contracts/functional/US-EXAMPLE.md && cd ..
+cd frontend && npm install && node ../../gates/run.mjs --stack angular --change read-example --openspec ../contracts/openspec && cd ..
 
 # 4. Run both
 (cd backend && ./mvnw spring-boot:run) &
 (cd frontend && npm start)
 
-# 5. What does the driver say for this US?
-node ../scripts/next.mjs US-EXAMPLE --contracts contracts
+# 5. What does the driver say for this change?
+node ../scripts/next.mjs read-example --openspec contracts/openspec --contracts contracts
 ```
 
 ## Recommended two-repo sample

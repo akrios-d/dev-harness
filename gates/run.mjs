@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { checkNoHandwrittenDtos } from './no-handwritten-dtos.mjs';
 import { checkI18nParity } from './i18n-parity.mjs';
 import { checkAcCoverage } from './ac-coverage.mjs';
-import { parseUs } from '../scripts/lib/driver.mjs';
+import { loadChange } from '../scripts/lib/openspec.mjs';
 import { checkSocketPattern } from './socket-pattern.mjs';
 import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
@@ -26,8 +26,13 @@ process.once('exit', (code) => finish(code === 0 ? 'ok' : 'error'));
 
 const args = process.argv.slice(2);
 const stack = args[args.indexOf('--stack') + 1];
-const usIdx = args.indexOf('--us');
-const usFile = usIdx >= 0 ? args[usIdx + 1] : undefined;
+const changeIdx = args.indexOf('--change');
+const changeName = changeIdx >= 0 ? args[changeIdx + 1] : undefined;
+const osIdx = args.indexOf('--openspec');
+const openspecDir = osIdx >= 0 ? args[osIdx + 1] : 'openspec';
+const change = changeName ? loadChange({ root: openspecDir, change: changeName }) : null;
+if (change && change.status !== 'active') { console.error(`--change ${changeName}: change is ${change.status}${change.errors?.length ? ` (${change.errors.join('; ')})` : ''}`); process.exit(2); }
+const acIds = change ? change.acs.map((ac) => ac.id) : [];
 const cmIdx = args.indexOf('--contracts-mode');
 const root = process.cwd();
 const explicitMode = cmIdx >= 0 ? args[cmIdx + 1] : undefined;
@@ -82,11 +87,11 @@ if (stack === 'java') {
   results.push(checkSocketPattern(root));
   results.push(checkFrontendBusinessRules(root));
 } else {
-  console.error('usage: run.mjs --stack java|angular [--contracts-mode repo|backend] [--us <file>]');
+  console.error('usage: run.mjs --stack java|angular [--contracts-mode repo|backend] [--change <name> [--openspec <dir>]]');
   process.exit(2);
 }
 
-if (usFile) results.push(checkAcCoverage(root, usFile));
+if (change) results.push(checkAcCoverage(root, acIds));
 results.push(checkTestPresence(root, stack, { contractTest: stack === 'java' && mode === 'backend' }));
 results.push(checkObservability(root, stack));
 results.push(checkSensitiveData(root));
@@ -96,7 +101,7 @@ else console.log('PENDING sensitive-integrations-evidence: pass --record <run-re
 if (recordIdx >= 0) results.push(checkObservabilityEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
 else console.log('PENDING observability-evidence: pass --record <run-record.json> before Ready for Review');
 if (recordIdx >= 0) results.push(checkCodingGuidelines(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8')),
-  usFile ? parseUs(readFileSync(usFile, 'utf8')).acs.map((ac) => ac.id) : []));
+  acIds));
 else console.log('PENDING coding-guidelines-evidence: pass --record <run-record.json> before Ready for Review');
 if (recordIdx >= 0) results.push(checkTestingEvidence(JSON.parse(readFileSync(args[recordIdx + 1], 'utf8'))));
 else console.log('PENDING testing-evidence: pass --record <run-record.json> before Ready for Review');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -5,23 +6,67 @@ import {
   copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evidenceArtifact, verifyContractRelease, verifyEvidenceArtifacts, verifyReviewFindings } from '../lib/evidence-facts.mjs';
 import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
 import { planCorrection, MAX_CORRECTION_ATTEMPTS } from '../lib/correction-policy.mjs';
+import { loadChange, parseSpecDoc } from '../lib/openspec.mjs';
 import { READINESS_RUBRIC, readinessBand, scoreReadiness, verifyReadinessScore, verifyStoryApproval } from '../lib/readiness-score.mjs';
 import { prepareTaskContext } from '../lib/task-context.mjs';
 import { startRun } from '../lib/execution-telemetry.mjs';
 import { decide } from '../lib/driver.mjs';
 
-const STORY = `# US-001
-- Module: \`orders\`
-- Contract impact: changed
-- Contract version: 1.2.0
-- Readiness: approved
-- AC-01: The order result is displayed
+const STABLE_SPEC = `# orders
+
+## Requirements
+
+### Requirement: Order lookup
+The system SHALL return an existing order.
+
+#### Scenario: Existing order
+- **WHEN** an order id is requested
+- **THEN** the order is returned
 `;
+const DELTA_SPEC = `## ADDED Requirements
+
+### Requirement: Order result display
+The system SHALL display the order result.
+
+#### Scenario: Result shown
+- **GIVEN** a submitted order
+- **WHEN** processing ends
+- **THEN** the order result is displayed
+`;
+const CHANGE = 'orders-flow';
+
+// Builds a real OpenSpec tree (AS IS baseline + TO BE change) under <base>/openspec and returns the loaded change.
+function ev(base, name) {
+  const file = join(base, 'decisions', `${name}.md`);
+  mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `Human decision record ${name}\n`);
+  return { evidenceRef: `decisions/${name}.md`, evidenceSha256: createHash('sha256').update(readFileSync(file)).digest('hex') };
+}
+function openspecTree(base, { approved = true } = {}) {
+  const os = join(base, 'openspec');
+  mkdirSync(join(os, 'specs/orders'), { recursive: true });
+  mkdirSync(join(os, `changes/${CHANGE}/specs/orders`), { recursive: true });
+  writeFileSync(join(os, 'specs/orders/spec.md'), STABLE_SPEC);
+  writeFileSync(join(os, `changes/${CHANGE}/specs/orders/spec.md`), DELTA_SPEC);
+  const asIs = parseSpecDoc(STABLE_SPEC, 'x', 'stable').items;
+  writeFileSync(join(os, 'baseline-approvals.json'), JSON.stringify({ approvals: asIs.map((r) => ({
+    kind: 'as-is', ref: `orders/${r.slug}`, sha256: r.hash, role: 'PO', approvedBy: 'po.identity', ...ev(base, 'po-ticket') })) }));
+  if (approved) approveToBe(base);
+  return loadStory(base);
+}
+function approveToBe(base) {
+  const os = join(base, 'openspec');
+  const c = loadChange({ root: os, change: CHANGE });
+  writeFileSync(join(os, `changes/${CHANGE}/approvals.json`), JSON.stringify({
+    approvals: c.requirements.map((r) => ({ kind: 'to-be', ref: r.ref, sha256: r.hash, approvedBy: 'ba.identity', ...ev(base, 'ba-ticket'), derivedFrom: ['orders/order-lookup'] })),
+    contractImpact: { value: 'new', approvedBy: 'ba.identity', ...ev(base, 'ba-ticket') },
+  }));
+}
+const loadStory = (base) => loadChange({ root: join(base, 'openspec'), change: CHANGE });
 
 test('shared CLI entrypoints execute from a harness path containing spaces', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'harness-cli-path-'));
@@ -37,27 +82,28 @@ test('shared CLI entrypoints execute from a harness path containing spaces', (t)
   }
 });
 
-function fixture(t, { repo = 'backend', storyText = STORY, privateIgnore = false } = {}) {
+function fixture(t, { repo = 'backend', approved = true, privateIgnore = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'harness-governance-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q', root]);
   writeFileSync(join(root, '.gitignore'), privateIgnore ? 'private/\n' : '');
   mkdirSync(join(root, 'docs/functional'), { recursive: true });
   mkdirSync(join(root, 'evidence'), { recursive: true });
-  writeFileSync(join(root, 'docs/functional/US-001.md'), storyText);
+  writeFileSync(join(root, 'docs/functional/notes.md'), 'Supporting notes: the order result is displayed.\n');
+  const story = openspecTree(root, { approved });
   writeFileSync(join(root, 'evidence/approval.md'), 'Human decision recorded for the current user story.\n');
   const record = {
-    repo, us: 'US-001', evidenceArtifacts: [],
+    repo, change: CHANGE, evidenceArtifacts: [],
     humanApprovals: {
       readiness: { status: 'go', approvedBy: 'reviewer', evidence: 'approved current story', evidenceRef: 'story-approval' },
     },
   };
   const approval = evidenceArtifact({
     root, record, id: 'story-approval', kind: 'human-decision', path: 'evidence/approval.md',
-    subjects: ['docs/functional/US-001.md'],
+    subjects: ['openspec/changes/orders-flow/specs/orders/spec.md', 'docs/functional/notes.md'],
   });
   record.evidenceArtifacts.push(approval);
-  return { root, record, storyText };
+  return { root, record, story, storyText: story.text };
 }
 
 function completeAssessment() {
@@ -66,7 +112,7 @@ function completeAssessment() {
       criterion.id,
       Object.fromEntries(criterion.items.map(([id]) => [id, {
         status: 'complete',
-        sources: [{ id: 'user-story', anchor: 'AC-01', classification: 'fact' }],
+        sources: [{ id: 'user-story', anchor: 'order result', classification: 'fact' }],
       }])),
     ])),
   };
@@ -79,84 +125,89 @@ test('readiness score uses weighted evidence and exact unrounded thresholds', (t
   assert.equal(readinessBand(84.999), 'refinement-required');
   assert.equal(readinessBand(85), 'eligible-pending-approvals');
 
-  const { root, record, storyText } = fixture(t);
+  const { root, record, story } = fixture(t);
   const partial = completeAssessment();
   for (const criterion of READINESS_RUBRIC) {
     for (const [id] of criterion.items) partial.criteria[criterion.id][id].status = 'partial';
   }
-  const score = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: partial });
+  const score = scoreReadiness({ root, record, story, assessment: partial });
   assert.equal(score.score.score, 50);
   assert.equal(score.score.threshold, 'refinement-required');
   assert.equal(score.score.criteria.reduce((sum, criterion) => sum + criterion.contribution, 0), 50);
 });
 
 test('readiness evaluation binds approvals to the current story and detects stale changes', (t) => {
-  const { root, record, storyText } = fixture(t);
-  const scored = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: completeAssessment() });
+  const { root, record, story } = fixture(t);
+  const scored = scoreReadiness({ root, record, story, assessment: completeAssessment() });
   assert.equal(scored.ok, true, scored.findings.join('; '));
   assert.equal(scored.score.score, 100);
   record.readinessAssessment = scored.score;
-  const verifiedScore = verifyReadinessScore({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md' });
+  const verifiedScore = verifyReadinessScore({ root, record, story });
   assert.equal(verifiedScore.ok, true, JSON.stringify(verifiedScore));
-  assert.equal(verifyStoryApproval({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md' }).ok, true);
+  assert.equal(verifyStoryApproval({ root, record, story }).ok, true);
 
-  const changedStory = `${storyText}\n- AC-02: A different outcome\n`;
-  writeFileSync(join(root, 'docs/functional/US-001.md'), changedStory);
-  assert.equal(verifyReadinessScore({ root, record, usText: changedStory, usPath: 'docs/functional/US-001.md' }).ok, false);
-  assert.equal(verifyStoryApproval({ root, record, usText: changedStory, usPath: 'docs/functional/US-001.md' }).ok, false);
+  // TO BE is refinable: editing it makes the score and the TO BE approval stale until re-evaluated and re-approved.
+  writeFileSync(join(root, 'openspec/changes/orders-flow/specs/orders/spec.md'), DELTA_SPEC.replace('display the order result', 'display the order result and its total'));
+  const changed = loadStory(root);
+  assert.equal(verifyReadinessScore({ root, record, story: changed }).ok, false);
+  assert.equal(verifyStoryApproval({ root, record, story: changed }).ok, false);
+  approveToBe(root);
+  assert.equal(verifyStoryApproval({ root, record, story: loadStory(root) }).ok, true);
+  // the approved AS IS is immutable: modifying it blocks the story even though the TO BE approval is fresh
+  writeFileSync(join(root, 'openspec/specs/orders/spec.md'), STABLE_SPEC.replace('existing order', 'existing or archived order'));
+  assert.equal(verifyStoryApproval({ root, record, story: loadStory(root) }).ok, false);
 });
 
 test('high score cannot override a missing mandatory item or critical contradiction', (t) => {
-  const { root, record, storyText } = fixture(t);
+  const { root, record, story } = fixture(t);
   const missing = completeAssessment();
   missing.criteria.acceptanceCriteria.observable.status = 'missing';
-  const missingResult = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: missing });
+  const missingResult = scoreReadiness({ root, record, story, assessment: missing });
   assert.ok(missingResult.score.score > 85);
   assert.equal(missingResult.score.status, 'blocked');
   assert.ok(missingResult.score.mandatoryBlockers.includes('acceptanceCriteria.observable'));
 
   const contradictory = completeAssessment();
   contradictory.criteria.acceptanceCriteria.boundaries.status = 'contradictory';
-  const contradictionResult = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: contradictory });
+  const contradictionResult = scoreReadiness({ root, record, story, assessment: contradictory });
   assert.ok(contradictionResult.score.score > 85);
   assert.equal(contradictionResult.score.status, 'blocked');
   assert.deepEqual(contradictionResult.score.criticalContradictions, ['acceptanceCriteria.boundaries']);
 });
 
 test('readiness rejects unlinked sources and proposed requirements as evidence', (t) => {
-  const { root, record, storyText } = fixture(t);
-  writeFileSync(join(root, 'docs/functional/US-OTHER.md'), '# US-OTHER\n- AC: Different story rule\n');
+  const { root, record, story } = fixture(t);
+  writeFileSync(join(root, 'docs/functional/OTHER.md'), '# OTHER\n- AC: Different story rule\n');
   record.readinessSources = [{
-    id: 'other-story', path: 'docs/functional/US-OTHER.md', approvalStatus: 'approved', approvedBy: 'reviewer',
-    linkedUserStories: ['US-OTHER'], sha256: evidenceArtifact({
+    id: 'other-story', path: 'docs/functional/OTHER.md', approvalStatus: 'approved', approvedBy: 'reviewer',
+    linkedChanges: ['other-change'], sha256: evidenceArtifact({
       root, record, id: 'other-story-proof', kind: 'human-decision', path: 'evidence/approval.md',
-      subjects: ['docs/functional/US-OTHER.md'],
+      subjects: ['docs/functional/OTHER.md'],
     }).subjects[0].sha256,
     evidenceRef: 'other-story-proof',
   }];
   record.evidenceArtifacts.push(record.readinessSources[0] && {
-    ...evidenceArtifact({ root, record, id: 'other-story-proof', kind: 'human-decision', path: 'evidence/approval.md', subjects: ['docs/functional/US-OTHER.md'] }),
+    ...evidenceArtifact({ root, record, id: 'other-story-proof', kind: 'human-decision', path: 'evidence/approval.md', subjects: ['docs/functional/OTHER.md'] }),
   });
   const assessment = completeAssessment();
   assessment.criteria.statesAndErrors.errors.sources = [{ id: 'other-story', anchor: '- AC: Different story rule', classification: 'fact' }];
-  const unrelated = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment });
+  const unrelated = scoreReadiness({ root, record, story, assessment });
   assert.equal(unrelated.ok, false);
-  assert.match(unrelated.findings.join('\n'), /not explicitly linked to US-001/);
+  assert.match(unrelated.findings.join('\n'), /not explicitly linked to orders-flow/);
 
   record.readinessSources = [{
-    id: 'proposal', path: 'docs/functional/US-001.md', approvalStatus: 'proposed',
-    linkedUserStories: ['US-001'], sha256: record.evidenceArtifacts[0].subjects[0].sha256,
+    id: 'proposal', path: 'docs/functional/notes.md', approvalStatus: 'proposed',
+    linkedChanges: ['orders-flow'], sha256: createHash('sha256').update(readFileSync(join(root, 'docs/functional/notes.md'))).digest('hex'),
   }];
-  assessment.criteria.acceptanceCriteria.observable.sources = [{ id: 'proposal', anchor: 'AC-01', classification: 'fact' }];
-  const proposal = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment });
+  assessment.criteria.acceptanceCriteria.observable.sources = [{ id: 'proposal', anchor: 'order result', classification: 'fact' }];
+  const proposal = scoreReadiness({ root, record, story, assessment });
   assert.equal(proposal.score.status, 'blocked');
   assert.equal(proposal.score.criteria[0].checks[0].value, 0);
   assert.ok(proposal.score.proposedEvidence.length > 0);
 });
 
 test('a high score based on approved linked sources still cannot approve a proposed user story', (t) => {
-  const proposedStory = STORY.replace('- Readiness: approved', '- Readiness: proposed (not approved by a human)');
-  const { root, record } = fixture(t, { storyText: proposedStory });
+  const { root, record, story: proposedStory } = fixture(t, { approved: false });
   record.humanApprovals.readiness = { status: 'pending', approvedBy: '', evidence: '', evidenceRef: null };
   record.evidenceArtifacts = [];
   writeFileSync(join(root, 'docs/requirements.md'), '# Approved requirements\n- Outcome: order result is displayed\n');
@@ -167,7 +218,7 @@ test('a high score based on approved linked sources still cannot approve a propo
   }));
   record.readinessSources = [{
     id: 'requirements', path: 'docs/requirements.md', approvalStatus: 'approved', approvedBy: 'reviewer',
-    linkedUserStories: ['US-001'], evidenceRef: 'requirements-approval',
+    linkedChanges: ['orders-flow'], evidenceRef: 'requirements-approval',
     sha256: evidenceArtifact({
       root, record, id: 'requirements-hash', kind: 'contract', path: 'docs/requirements.md',
       subjects: ['docs/requirements.md'],
@@ -182,15 +233,15 @@ test('a high score based on approved linked sources still cannot approve a propo
     }
   }
   record.readinessAssessment = scoreReadiness({
-    root, record, usText: proposedStory, usPath: 'docs/functional/US-001.md', assessment,
+    root, record, story: proposedStory, assessment,
   }).score;
   assert.equal(record.readinessAssessment.score, 100);
   const next = decide({
-    usText: proposedStory, runRecord: record, root, usPath: 'docs/functional/US-001.md', usRepository: 'backend',
+    story: proposedStory, runRecord: record, root, changeRepository: 'backend',
   });
-  assert.equal(next.step, 'approval');
-  assert.equal(next.role, 'human');
-  assert.match(next.reason, /not human-approved/);
+  assert.equal(next.step, 'readiness');
+  assert.equal(next.status, 'no-go');
+  assert.match(next.blockers.join('\n'), /not approved TO BE/);
 });
 
 test('readiness evaluation can use an explicitly configured sibling backend source without copying it', (t) => {
@@ -200,10 +251,10 @@ test('readiness evaluation can use an explicitly configured sibling backend sour
   t.after(() => rmSync(backend, { recursive: true, force: true }));
   mkdirSync(join(root, 'evidence'), { recursive: true });
   mkdirSync(join(backend, 'docs/functional'), { recursive: true });
-  writeFileSync(join(backend, 'docs/functional/US-001.md'), STORY);
+  const backendStory = openspecTree(backend);
   writeFileSync(join(root, 'evidence/approval.md'), 'Human decision for backend user story.\n');
   const record = {
-    repo: 'frontend', us: 'US-001', userStoryRepository: 'backend',
+    repo: 'frontend', change: CHANGE, changeRepository: 'backend',
     evidenceRoots: { backend: `../${backend.split('/').at(-1)}` }, evidenceArtifacts: [],
     humanApprovals: {
       readiness: { status: 'go', approvedBy: 'reviewer', evidence: 'approved', evidenceRef: 'story-approval' },
@@ -211,37 +262,37 @@ test('readiness evaluation can use an explicitly configured sibling backend sour
   };
   record.evidenceArtifacts.push(evidenceArtifact({
     root, record, id: 'story-approval', kind: 'human-decision', path: 'evidence/approval.md',
-    subjects: [{ path: 'docs/functional/US-001.md', repository: 'backend' }],
+    subjects: [{ path: 'openspec/changes/orders-flow/specs/orders/spec.md', repository: 'backend' }],
   }));
   const scored = scoreReadiness({
-    root, record, usText: STORY, usPath: 'docs/functional/US-001.md', usRepository: 'backend', assessment: completeAssessment(),
+    root, record, story: backendStory, changeRepository: 'backend', assessment: completeAssessment(),
   });
   assert.equal(scored.ok, true, scored.findings.join('; '));
   assert.equal(scored.score.score, 100);
   const recordFile = join(root, 'run-record.json');
   const assessmentFile = join(root, 'assessment.json');
-  writeFileSync(recordFile, JSON.stringify({ ...record, userStoryRepository: 'frontend' }));
+  writeFileSync(recordFile, JSON.stringify({ ...record, changeRepository: 'frontend' }));
   writeFileSync(assessmentFile, JSON.stringify(completeAssessment()));
   const output = execFileSync(process.execPath, [
     fileURLToPath(new URL('../readiness-score.mjs', import.meta.url)), 'evaluate',
     '--root', root, '--record', recordFile, '--assessment', assessmentFile,
-    '--us', 'docs/functional/US-001.md', '--us-repository', 'backend',
+    '--change', CHANGE, '--openspec', 'openspec', '--change-repository', 'backend',
   ], { encoding: 'utf8' });
   assert.equal(JSON.parse(output).ok, true);
   assert.equal(JSON.parse(readFileSync(recordFile, 'utf8')).readinessAssessment.score, 100);
 });
 
 test('N/A requires a reason, reviewer, and decision evidence bound to the current story', (t) => {
-  const { root, record, storyText } = fixture(t);
+  const { root, record, story } = fixture(t);
   const assessment = completeAssessment();
   assessment.criteria.statesAndErrors.alternatives = {
     status: 'not-applicable', reason: 'No alternatives apply to this deterministic state flow.',
     reviewedBy: 'reviewer', reviewEvidenceRef: 'story-approval',
   };
-  const accepted = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment });
+  const accepted = scoreReadiness({ root, record, story, assessment });
   assert.equal(accepted.score.criteria.find((item) => item.id === 'statesAndErrors').checks[2].value, null);
   assessment.criteria.statesAndErrors.alternatives.reviewEvidenceRef = null;
-  const rejected = scoreReadiness({ root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment });
+  const rejected = scoreReadiness({ root, record, story, assessment });
   assert.match(rejected.score.criteria.find((item) => item.id === 'statesAndErrors').checks[2].findings.join('\n'), /human-decision evidence/);
   const allNotApplicable = completeAssessment();
   for (const [id] of READINESS_RUBRIC.find((item) => item.id === 'dependenciesAndNfr').items) {
@@ -251,7 +302,7 @@ test('N/A requires a reason, reviewer, and decision evidence bound to the curren
     };
   }
   const omittedCriterion = scoreReadiness({
-    root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: allNotApplicable,
+    root, record, story, assessment: allNotApplicable,
   });
   assert.equal(omittedCriterion.score.criteria.find((item) => item.id === 'dependenciesAndNfr').contribution, 0);
   assert.equal(omittedCriterion.score.score, 90);
@@ -265,10 +316,10 @@ test('evidence invalidation is limited to claims whose artifact or validated sub
     { status: 'go', evidence: 'approval note', evidenceRef: 'unrelated' },
   ];
   record.evidenceArtifacts.push(
-    evidenceArtifact({ root, record, id: 'affected', kind: 'test', path: 'evidence/test.log', subjects: ['docs/functional/US-001.md'] }),
+    evidenceArtifact({ root, record, id: 'affected', kind: 'test', path: 'evidence/test.log', subjects: ['docs/functional/notes.md'] }),
     evidenceArtifact({ root, record, id: 'unrelated', kind: 'human-decision', path: 'evidence/approval.md', subjects: ['evidence/approval.md'] }),
   );
-  writeFileSync(join(root, 'docs/functional/US-001.md'), `${STORY}\n- AC-02: Changed\n`);
+  writeFileSync(join(root, 'docs/functional/notes.md'), 'Supporting notes changed.\n');
   const result = verifyEvidenceArtifacts(record, root);
   assert.equal(result.validIds.has('unrelated'), true, JSON.stringify({ valid: [...result.validIds], errors: [...result.artifactErrors] }));
   assert.equal(result.validIds.has('affected'), false);
@@ -282,7 +333,7 @@ test('review proof accepts verifiable evidence and leaves gaps for human decisio
   writeFileSync(join(root, commandPath), 'test command passed\n');
   const commandProof = evidenceArtifact({
     root, record, id: 'test-proof', kind: 'command-log', path: commandPath,
-    subjects: ['docs/functional/US-001.md'], command: 'node --test', exitCode: 0,
+    subjects: ['docs/functional/notes.md'], command: 'node --test', exitCode: 0,
   });
   record.evidenceArtifacts.push(commandProof);
   const evidence = verifyEvidenceArtifacts(record, root);
@@ -330,11 +381,11 @@ test('contract release requires human approval and both generated artifacts from
 });
 
 test('driver enforces readiness scoring and contract-release prerequisites before dependent implementation', (t) => {
-  const { root, record, storyText } = fixture(t, { privateIgnore: true });
+  const { root, record, story } = fixture(t, { privateIgnore: true });
   mkdirSync(join(root, 'private/harness-runs'), { recursive: true });
-  const runRecordPath = 'private/harness-runs/US-001.json';
+  const runRecordPath = 'private/harness-runs/orders-flow.json';
   record.readinessAssessment = scoreReadiness({
-    root, record, usText: storyText, usPath: 'docs/functional/US-001.md', assessment: completeAssessment(),
+    root, record, story, assessment: completeAssessment(),
   }).score;
   record.modelApproval = {
     status: 'go', approvedBy: 'reviewer', evidence: 'model approved', evidenceRef: 'story-approval',
@@ -343,7 +394,8 @@ test('driver enforces readiness scoring and contract-release prerequisites befor
   startRun({ root, recordPath: runRecordPath, runId: 'driver-run', at: '2026-01-01T00:00:00Z' });
   const activeRecord = JSON.parse(readFileSync(join(root, runRecordPath), 'utf8'));
   snapshotChanges({ root, record: activeRecord, runId: 'driver-run' });
-  const input = { usText: storyText, runRecord: activeRecord, contractsMode: 'backend', root, usPath: 'docs/functional/US-001.md', usRepository: 'backend' };
+  activeRecord.contractVersion = '1.2.0';
+  const input = { story, runRecord: activeRecord, contractsMode: 'backend', root, changeRepository: 'backend' };
   const blocked = decide(input);
   assert.equal(blocked.step, 'model');
   assert.equal(blocked.status, 'blocked');
@@ -361,9 +413,9 @@ test('context manifest contains approved references only and rejects unlinked so
   writeFileSync(join(root, '.github/skills/client-rules/references/naming.md'), '---\ntitle: Naming conventions\napplies-to: backend, reviewer\n---\nSecret body text\n');
   writeFileSync(join(root, '.github/skills/client-rules/references/other.md'), '---\ntitle: Frontend only\napplies-to: frontend\n---\nbody\n');
   record.contextSources = [{
-    id: 'story', path: 'docs/functional/US-001.md', sha256: record.evidenceArtifacts[0].subjects[0].sha256,
-    approvalStatus: 'approved', approvedBy: 'reviewer', evidenceRef: 'story-approval', linkedUserStories: ['US-001'],
-    anchors: ['- AC-01: The order result is displayed'],
+    id: 'story', path: 'docs/functional/notes.md', sha256: createHash('sha256').update(readFileSync(join(root, 'docs/functional/notes.md'))).digest('hex'),
+    approvalStatus: 'approved', approvedBy: 'reviewer', evidenceRef: 'story-approval', linkedChanges: ['orders-flow'],
+    anchors: ['the order result is displayed'],
   }];
   const result = prepareTaskContext({ root, record, runId: 'run-context' });
   const manifest = readFileSync(join(root, result.manifest), 'utf8');
@@ -372,9 +424,9 @@ test('context manifest contains approved references only and rejects unlinked so
   if (record.repo === 'backend') assert.match(manifest, /Naming conventions/);
   assert.doesNotMatch(manifest, /Frontend only|Secret body text/);
   assert.doesNotMatch(manifest, /The order result is displayed/);
-  record.contextSources[0].linkedUserStories = ['US-OTHER'];
+  record.contextSources[0].linkedChanges = ['OTHER'];
   assert.throws(() => prepareTaskContext({ root, record, runId: 'run-unlinked' }), /not approved and linked/);
-  assert.equal(existsSync(join(root, 'private/harness-context/US-001/run-unlinked.md')), false);
+  assert.equal(existsSync(join(root, 'private/harness-context/orders-flow/run-unlinked.md')), false);
 });
 
 test('change guard pauses on new or modified untracked files without reverting them in a repository with no commit', (t) => {
@@ -384,7 +436,7 @@ test('change guard pauses on new or modified untracked files without reverting t
   writeFileSync(join(root, '.gitignore'), 'private/\n');
   mkdirSync(join(root, 'private'), { recursive: true });
   const recordPath = 'private/run.json';
-  const record = { us: 'US-001', repo: 'backend', scope: { allowedPaths: ['src/allowed'] } };
+  const record = { change: 'orders-flow', repo: 'backend', scope: { allowedPaths: ['src/allowed'] } };
   writeFileSync(join(root, recordPath), JSON.stringify(record));
   mkdirSync(join(root, 'src/allowed'), { recursive: true });
   writeFileSync(join(root, 'src/allowed/initial.java'), 'class Initial {}\n');

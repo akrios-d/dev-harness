@@ -7,7 +7,7 @@ Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 - Mandatory for an explicitly authorized commit: `skills/conventional-commit/SKILL.md`; no automatic commit/push.
 - Mandatory Socket Pattern: `skills/socket-pattern/README-backend.md`; module-root inbound I* API, pure use case implementing it, internal outbound I* ports and adapters. Controllers depend on ports; infrastructure wires the use case. Gate: `socket-pattern-java`.
 
-- Work inside the module named by the US. Expose a public API only at the module root; internals stay in sub-packages.
+- Work inside the module named by the change. Expose a public API only at the module root; internals stay in sub-packages.
 - Treat backend OpenAPI as the contract source. For implementation USs, verify human approval and Java DTO/TypeScript client generation from the same current revision before coding; if contract data is missing, return to model work.
 - Java/Spring configuration ALWAYS uses `application.yaml`, profiles/tests `application-<profile>.yaml`; never `application*.properties` or `.yml`. Run `spring-config-yaml` (included in Java gates) and record `springConfigYaml` (`status: go`, command/log in `evidence`) before review/delivery. The gate checks resource filenames, not YAML syntax or runtime semantics; validate those through Maven tests and review.
 - Tests are mandatory per module/layer: application (mocked ports), web (MockMvc), Modulith verify, OpenAPI contract test; happy/validation/error per user story. Gate `test-presence`; record `testing` (command, result, coverage).
@@ -19,6 +19,6 @@ Repo: `backend` (Java 21, Spring Boot 4, Maven, Spring Modulith).
 - Organise by business module with the root as public API; see `stacks/java/skills/java-modulith-backend.md`.
 - Backend-owned contract mode: you may edit `openapi/*.yaml` only as the approved model (Analyst step, human approval first); then run `./mvnw generate-sources`.
 - Prefer domain events between modules.
-- Tests: unit, `@ApplicationModuleTest`, and a spec-conformance test. Test names or annotations carry `US-xxx/AC-yy`.
+- Tests: unit, `@ApplicationModuleTest`, and a spec-conformance test. Test names or annotations carry the scenario ref `<capability>/<requirement>/<scenario>`.
 - Gate: `./mvnw verify` (includes Modulith verify). Do not skip tests or use `--no-verify`.
 - Skills: `stacks/java/skills/`.

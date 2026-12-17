@@ -1,7 +1,7 @@
 # Policy
 
 ## Sources of truth
-- The approved US and its ACs (`functional/US-xxx.md`) are the functional source.
+- OpenSpec is the functional format. The AS IS baseline (`openspec/specs/**`, legacy requirements) is approved by a PO or BA (role, identity and evidence recorded in `openspec/baseline-approvals.json`, bound to requirement hashes) and is immutable: `node scripts/intake.mjs --openspec openspec --verify-baseline` must run in CI and fails on any edit, removal or merge. TO BE (`openspec/changes/<change>/specs/**`, derived from the approved AS IS, each added/renamed requirement via `derivedFrom`) may be refined freely; any edit makes its approval (`approvals.json`, per requirement hash) stale until re-approved. TO BE work cannot start before the AS IS baseline is approved and fresh; neither approval replaces the other. Archive only with `openspec archive <change> --skip-specs` (checked by `--verify-archive`); the harness never merges a TO BE into the AS IS.
 - The hand-written OpenAPI spec is the contract source. Code conforms to the spec, never the reverse (contract-first; no OpenAPI generated from controllers, and no generated controllers unless an ADR decides it).
 - Architecture decisions live in `architecture/adr/`.
 - Where they live depends on the contracts mode (chosen per project, recorded by `setup.mjs --contracts`):
@@ -66,7 +66,7 @@
 
 ## Tests (mandatory)
 - Angular: every screen folder holds `<screen>.viewmodel.spec.ts` and `<screen>.page.spec.ts`. Java: per module, application tests with mocked/faked ports, web tests with MockMvc (+ domain tests when a domain package exists), a Modulith `verify()` test, and (backend-owned contract) a contract test against `openapi/*.yaml`.
-- Each user story needs happy, validation and error cases (`N/A: <reason>` only when truly absent), tagged `US-xxx/AC-yy`. Gate `test-presence` checks files exist (lexical; not test quality); the run-record `testing` block (command, result, coverage) is required by the driver before review/delivery.
+- Each user story needs happy, validation and error cases (`N/A: <reason>` only when truly absent), tagged with the scenario ref `<capability>/<requirement>/<scenario>`. Gate `test-presence` checks files exist (lexical; not test quality); the run-record `testing` block (command, result, coverage) is required by the driver before review/delivery.
 
 ## Modulith
 - One top-level package per business module (not per screen); public API at the module root, internals in sub-packages grouped by responsibility only when needed (`web`, `application`, `domain`, `infrastructure`; no mandatory layers or unnecessary interfaces). See `stacks/java/skills/java-modulith-backend.md`.
@@ -77,7 +77,7 @@
 - `ApplicationModules.of(App.class).verify()` must pass.
 
 ## Gates (status: pending | go | no-go | not-applicable; absence = pending)
-- **DoR**: US approved, ACs testable, module identified, contract impact known; mandatory skills read and success criteria/assumptions recorded before implementation.
+- **DoR**: AS IS baseline approved and TO BE requirements approved, ACs testable, module identified, contract impact known; mandatory skills read and success criteria/assumptions recorded before implementation.
 - **Ready for Review**: deterministic gates green (including Socket Pattern for Angular and Java), every AC mapped to a test or evidence-grounded no-change reason, coding-guidelines conformity evidence recorded, and for Java backend a non-blocking security-review evidence record. Angular also requires passing `frontend-business-rules` execution evidence and the approved contract reference under `frontendBusinessRules`; missing/failing/pending/not-applicable evidence blocks the driver before review/delivery. Run gates with `--record <run-record.json>`; without it mandatory evidence is pending, not approval-ready.
 - **DoD**: review done by an executor distinct from the author, mandatory skill conformity reviewed with evidence, human approval. If delivery includes an authorized commit, its message must pass the Conventional Commits format gate; no message yet means pending, not automatic permission.
 - Deterministic coding-guidelines gate checks only the evidence record's required fields and reported statuses. Review verifies real execution, simplicity, scope relevance, assumptions, all ACs and manual checks; humans approve remaining uncertainty. Scripts cannot prove behavioral conformity.

@@ -6,14 +6,13 @@ import { modelUsageRecords, parseNormalizedUsage } from './usage/normalized-reco
 import { readDevinUsage } from './usage/devin-local.mjs';
 import { activityPath, readActivity } from './execution-activity.mjs';
 import { ensurePrivateDirectories, privateFile, readPrivateJson, writePrivateJson } from './private-store.mjs';
+import { WORK_ID, workId, runIdentity } from './openspec.mjs';
 
 const SCHEMA_VERSION = 1;
 export const TELEMETRY_DIR = 'private/harness-telemetry';
 const METRICS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens', 'totalNanoAiu', 'reportedDurationMs'];
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
-const US_ID = /^US-[A-Za-z0-9-]{1,60}$/;
-const CHANGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const RUN_OUTCOMES = ['PASS', 'PARTIAL', 'FAIL', 'BLOCKED'];
 
 const fail = (message) => { throw new Error(message); };
@@ -53,13 +52,10 @@ function label(value, name, optional = false) {
 }
 
 function recordIdentity(record) {
-  if (!record || typeof record !== 'object' || !US_ID.test(record.us ?? '')) fail('run-record must contain a valid us identifier');
+  const change = workId(record);
+  if (typeof change !== 'string' || !WORK_ID.test(change)) fail('run-record must contain a valid OpenSpec change identifier');
   if (!['backend', 'frontend', 'contracts'].includes(record.repo)) fail('run-record repo must be backend, frontend or contracts');
-  const { changeId } = record;
-  if (changeId != null && (typeof changeId !== 'string' || changeId.length > 80 || !CHANGE_ID.test(changeId))) {
-    fail('run-record changeId must be an OpenSpec change identifier in kebab-case');
-  }
-  return { us: record.us, repo: record.repo, contractVersion: record.contractVersion ?? null, ...(changeId == null ? {} : { changeId }) };
+  return { change, repo: record.repo, contractVersion: record.contractVersion ?? null };
 }
 
 function recordFile(root, path) {
@@ -71,12 +67,10 @@ function recordFile(root, path) {
 
 function telemetryLocation(root, record, runId) {
   if (!RUN_ID.test(runId ?? '')) fail('--run must be a short identifier');
-  const relPath = `${TELEMETRY_DIR}/${scopeDirectory(record)}/${runId}.json`;
+  const relPath = `${TELEMETRY_DIR}/${workId(record)}/${runId}.json`;
   const { file } = privateFile(root, relPath);
   return { file, relPath };
 }
-
-const scopeDirectory = (identity) => identity.changeId ? `change-${identity.changeId}` : identity.us;
 
 function save(recordInfo, telemetry, file, relPath) {
   telemetry.updatedAt = new Date().toISOString();
@@ -102,7 +96,7 @@ function freshTelemetry(identity, runId, at, benchmark) {
   return {
     schemaVersion: SCHEMA_VERSION,
     runId,
-    userStory: identity,
+    change: identity,
     benchmark,
     outcome: null,
     startedAt: at,
@@ -134,7 +128,7 @@ function usageCall(span, telemetry, identity) {
   const agentName = agent.value ?? (!agent.ambiguous && typeof span.agent === 'string' && LABEL.test(span.agent) ? span.agent : null);
   return {
     at: new Date(at).toISOString(),
-    userStory: identity.us,
+    change: identity.change,
     stage: stage.value,
     gate: gate.value,
     agent: agentName,
@@ -339,12 +333,16 @@ export function buildReport({ root = process.cwd(), recordPath, runId }) {
   return projectReport(telemetry, relPath, readActivity(base, relPath, telemetry));
 }
 
-export function loadRun(root, record, runId) {
+export function loadRun(root, record, runId, { matchContractVersion = true } = {}) {
   const identity = recordIdentity(record);
   const { file, relPath } = telemetryLocation(root, identity, runId);
   if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) fail(`no regular telemetry file for run ${runId}; start it first`);
   const telemetry = readTelemetry(file, runId);
-  if (JSON.stringify(recordIdentity(telemetry.userStory)) !== JSON.stringify(identity)) fail('run-record identity does not match telemetry');
+  const stored = recordIdentity(runIdentity(telemetry));
+  if (stored.change !== identity.change || stored.repo !== identity.repo
+    || (matchContractVersion && stored.contractVersion !== identity.contractVersion)) {
+    fail('run-record identity does not match telemetry');
+  }
   return { file, relPath, telemetry };
 }
 
@@ -359,20 +357,21 @@ export function listReports(root) {
   if (!lstatSync(dir, { throwIfNoEntry: false })) return [];
   privateFile(root, `${TELEMETRY_DIR}/index.html`);
   return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()
-    && (US_ID.test(entry.name) || (entry.name.startsWith('change-') && CHANGE_ID.test(entry.name)))).flatMap(({ name }) => (
+    && WORK_ID.test(entry.name)).flatMap(({ name }) => (
     readdirSync(resolve(dir, name), { withFileTypes: true }).filter((entry) => entry.isFile()
       && entry.name.endsWith('.json') && RUN_ID.test(entry.name.slice(0, -5))).map((entry) => {
       const path = `${TELEMETRY_DIR}/${name}/${entry.name}`;
       const { file } = privateFile(root, path);
       const telemetry = readTelemetry(file, entry.name.slice(0, -5));
-      const identity = recordIdentity(telemetry.userStory);
-      if (name !== scopeDirectory(identity)) fail(`telemetry identity does not match its directory: ${path}`);
+      const identity = recordIdentity(runIdentity(telemetry));
+      if (name !== identity.change) fail(`telemetry identity does not match its directory: ${path}`);
       return projectReport(telemetry, path, readActivity(root, path, telemetry));
     })
   ));
 }
 
 function projectReport(telemetry, relPath, observed) {
+  const identity = runIdentity(telemetry);
   const eventCounts = Object.fromEntries(['decision', 'correction', 'human-intervention'].map((kind) => [kind, telemetry.events.filter((event) => event.kind === kind).length]));
   const gates = telemetry.events.filter((event) => event.kind === 'gate' || event.kind === 'gate-end').map((event) => ({
     gate: event.gate, status: event.status, outcome: event.outcome, durationMs: event.durationMs, at: event.at,
@@ -400,10 +399,9 @@ function projectReport(telemetry, relPath, observed) {
   return {
     runId: telemetry.runId,
     file: relPath,
-    userStory: telemetry.userStory.us,
-    changeId: telemetry.userStory.changeId ?? null,
-    repo: telemetry.userStory.repo,
-    contractVersion: telemetry.userStory.contractVersion,
+    change: identity.change,
+    repo: identity.repo,
+    contractVersion: identity.contractVersion,
     benchmark: telemetry.benchmark ?? null,
     outcome: telemetry.outcome ?? null,
     startedAt: telemetry.startedAt,
@@ -441,11 +439,10 @@ export function renderReport(report) {
     ...(!groups.length ? ['', 'No usage records.'] : []),
   ];
   const rows = [
-    `# Execution telemetry: ${report.userStory}`,
+    `# Execution telemetry: ${report.change}`,
     '',
     `- Run: ${report.runId}`,
     `- Repository: ${report.repo}`,
-    `- OpenSpec change: ${value(report.changeId)}`,
     `- Benchmark: ${value(report.benchmark)}`,
     `- Recorded outcome: ${value(report.outcome)}`,
     `- Started / ended: ${report.startedAt} / ${value(report.endedAt)}`,

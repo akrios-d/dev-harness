@@ -62,7 +62,7 @@ Before review, record `frontendBusinessRules` in the run-record: `status: go`, c
 
 ## Tests
 
-Each screen folder must contain `<screen>.viewmodel.spec.ts` and `<screen>.page.spec.ts`; `test-presence` fails otherwise. Cover happy, validation and error paths per user story (tag `US-xxx/AC-yy`). The gate checks presence only, not quality.
+Each screen folder must contain `<screen>.viewmodel.spec.ts` and `<screen>.page.spec.ts`; `test-presence` fails otherwise. Cover happy, validation and error paths per user story (tag `<capability>/<requirement>/<scenario>`). The gate checks presence only, not quality.
 
 ## Lint
 

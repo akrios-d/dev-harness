@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from '../lib/driver.mjs';
+import { decide as decideStory } from '../lib/driver.mjs';
+const decide = (input) => decideStory({ contractVersion: input.runRecord?.contractVersion ?? input.story?.contractVersion, ...input });
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const us = (o = {}) => `# US-1
-- Module: \`orders\`
-- Contract impact: ${o.impact ?? 'new'}
-- Contract version: ${o.version ?? '0.0.0'}
-- AC-01: Order is created
-`;
+const us = (o = {}) => ({
+  status: 'active', id: 'orders-flow', path: 'openspec/changes/orders-flow', sha256: 'a'.repeat(64), text: '', module: 'orders',
+  impact: o.impact ?? 'new', readiness: o.blocked ? 'blocked' : 'approved', blockers: o.blocked ? ['requirement not approved TO BE'] : [],
+  baselineBlockers: o.baseline ?? [], acs: [{ id: 'AC-01', text: 'Order is created' }],
+  contractVersion: o.version ?? '0.0.0',
+});
 const testing = () => ({ status: 'go', command: 'npm test', result: '12 passed, 0 failed',
   coverage: { happy: 'AC-01 test', validation: 'N/A: no input', error: 'AC-02 test' } });
 const visual = () => ({ status: 'go', evidence: 'visual-fidelity: PASS, log', reference: 'US-001 approved screenshot', report: 'visual-report.json',
@@ -23,25 +24,25 @@ const sensitiveIntegrations = () => ({ status: 'go', evidence: 'sensitive-data P
   review: { status: 'go', evidence: 'independent source/artifact/history verification' } });
 
 test('missing US blocks', () => {
-  assert.equal(decide({ usText: '' }).step, 'blocked');
+  assert.equal(decide({ story: null }).step, 'blocked');
 });
 
 test('template US is no-go with blockers', () => {
-  const r = decide({ usText: '- Module: `<module>`\n- Contract impact: new | changed | none\n' });
+  const r = decide({ story: { ...us(), module: '', impact: 'x', acs: [] } });
   assert.equal(r.step, 'readiness');
   assert.equal(r.blockers.length, 3);
 });
 
 test('contract change without published version goes to analyst', () => {
-  assert.equal(decide({ usText: us() }).role, 'analyst');
+  assert.equal(decide({ story: us() }).role, 'analyst');
 });
 
 test('published contract starts implementation', () => {
-  assert.equal(decide({ usText: us({ version: '1.2.0' }) }).step, 'implement');
+  assert.equal(decide({ story: us({ version: '1.2.0' }) }).step, 'implement');
 });
 
 test('no contract impact skips the model step', () => {
-  assert.equal(decide({ usText: us({ impact: 'none' }) }).step, 'implement');
+  assert.equal(decide({ story: us({ impact: 'none' }) }).step, 'implement');
 });
 
 test('walks gates -> review -> approval -> delivery', () => {
@@ -53,22 +54,22 @@ test('walks gates -> review -> approval -> delivery', () => {
     checks: [{ command: 'npm test', status: 'go', evidence: 'test run log: order created passes' }],
     acCoverage: { 'AC-01': { tests: ['create order test'], status: 'go' } },
   });
-  assert.equal(decide({ usText: t, runRecord: rec({}) }).step, 'gates');
-  assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go' }) }).step, 'review');
-  assert.equal(decide({ usText: t, runRecord: rec({ readyForReview: 'go' }, 'x') }).step, 'approval');
+  assert.equal(decide({ story: t, runRecord: rec({}) }).step, 'gates');
+  assert.equal(decide({ story: t, runRecord: rec({ readyForReview: 'go' }) }).step, 'review');
+  assert.equal(decide({ story: t, runRecord: rec({ readyForReview: 'go' }, 'x') }).step, 'approval');
   const ready = rec({ readyForReview: 'go', dod: 'go' }, 'x');
-  assert.equal(decide({ usText: t, runRecord: ready }).step, 'approval');
+  assert.equal(decide({ story: t, runRecord: ready }).step, 'approval');
   ready.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
-  assert.equal(decide({ usText: t, runRecord: ready }).step, 'delivery');
+  assert.equal(decide({ story: t, runRecord: ready }).step, 'delivery');
 });
 
 test('story marked Readiness: blocked is no-go', () => {
-  const r = decide({ usText: `${us({ version: '1.2.0' })}- Readiness: blocked\n` });
+  const r = decide({ story: us({ version: '1.2.0', blocked: true }) });
   assert.equal(r.step, 'readiness');
 });
 
 test('ready-for-review flag cannot bypass mandatory evidence or missing AC coverage', () => {
-  const r = decide({ usText: us({ version: '1.0.0' }), runRecord: { repo: 'frontend', gates: { readyForReview: 'go' } } });
+  const r = decide({ story: us({ version: '1.0.0' }), runRecord: { repo: 'frontend', gates: { readyForReview: 'go' } } });
   assert.equal(r.step, 'gates');
   assert.match(r.blockers.join('\n'), /missing AC coverage/);
 });
@@ -84,7 +85,7 @@ test('mandatory Socket, reviewer conformity and authorized commit evidence canno
     checks: [{ command: 'npm test', status: 'go', evidence: 'test log' }],
     acCoverage: { 'AC-01': { tests: ['order test'], status: 'go' } },
   };
-  const next = () => decide({ usText: us({ version: '1.0.0' }), runRecord: record });
+  const next = () => decide({ story: us({ version: '1.0.0' }), runRecord: record });
   assert.equal(next().step, 'gates');
   record.socketPattern = { status: 'go', evidence: 'socket-pattern: 1 screen passes' };
   assert.equal(next().step, 'review');
@@ -98,30 +99,36 @@ test('mandatory Socket, reviewer conformity and authorized commit evidence canno
 });
 
 test('backend-owned version does not imply model approval; separate repo behavior stays compatible', () => {
-  const input = { usText: us({ version: '1.2.0' }), contractsMode: 'backend' };
+  const input = { story: us({ version: '1.2.0' }), contractsMode: 'backend' };
   assert.equal(decide(input).step, 'model');
   assert.equal(decide({ ...input, runRecord: { modelApproval: { status: 'go' } } }).step, 'model');
   const approved = { modelApproval: { status: 'go', approvedBy: 'human reviewer', evidence: 'approved model PR', evidenceRef: 'model-proof' } };
   assert.equal(decide({ ...input, runRecord: approved }).step, 'gates');
-  assert.equal(decide({ usText: input.usText }).step, 'implement');
-  assert.equal(decide({ usText: us({ impact: 'none' }), contractsMode: 'backend' }).step, 'implement');
+  assert.equal(decide({ story: input.story }).step, 'implement');
+  assert.equal(decide({ story: us({ impact: 'none' }), contractsMode: 'backend' }).step, 'implement');
 });
 
-test('next CLI detects backend-owned docs and setup mode, with an explicit repo override', (t) => {
+test('next CLI loads an OpenSpec change; AS IS baseline gate comes first', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'driver-mode-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const docs = join(root, 'backend/docs');
-  mkdirSync(join(docs, 'functional'), { recursive: true });
+  const os = join(root, 'backend/openspec');
   mkdirSync(join(root, 'backend/openapi'), { recursive: true });
-  writeFileSync(join(docs, 'functional/US-1.md'), us({ version: '1.2.0' }));
+  mkdirSync(join(os, 'specs/orders'), { recursive: true });
+  mkdirSync(join(os, 'changes/orders-flow/specs/orders'), { recursive: true });
+  writeFileSync(join(os, 'specs/orders/spec.md'), '# orders\n\n## Requirements\n\n### Requirement: Create order\nThe system SHALL create orders.\n\n#### Scenario: Created\n- **WHEN** an order is submitted\n- **THEN** it is stored\n');
+  writeFileSync(join(os, 'changes/orders-flow/specs/orders/spec.md'), '## ADDED Requirements\n\n### Requirement: Cancel order\nThe system SHALL cancel orders.\n\n#### Scenario: Cancelled\n- **WHEN** cancel is requested\n- **THEN** it is cancelled\n');
   const cli = resolve(dirname(fileURLToPath(import.meta.url)), '../next.mjs');
   const next = (args = []) => JSON.parse(execFileSync(process.execPath,
-    [cli, 'US-1', '--contracts', docs, ...args], { cwd: root, encoding: 'utf8' }));
-  assert.equal(next().step, 'readiness-score');
-  assert.equal(next(['--contracts-mode', 'repo']).step, 'readiness-score');
-  mkdirSync(join(root, '.harness'));
-  writeFileSync(join(root, '.harness/install.json'), '{"contractsMode":"backend"}');
-  assert.equal(next().step, 'readiness-score');
+    [cli, 'orders-flow', '--openspec', os, '--contracts', join(root, 'backend/docs'), ...args], { cwd: root, encoding: 'utf8' }));
+  assert.equal(next().step, 'baseline');
+  assert.equal(next(['--contracts-mode', 'repo']).step, 'baseline');
+  assert.equal(spawnSync(process.execPath, [cli, 'US-1', '--openspec', os], { encoding: 'utf8' }).status, 2);
+});
+
+test('pending AS IS baseline blocks before any TO BE step, even when the change is approved', () => {
+  const r = decide({ story: us({ version: '1.2.0', baseline: ['AS IS baseline orders/x not approved'] }) });
+  assert.equal(r.step, 'baseline');
+  assert.equal(r.role, 'human');
 });
 
 test('backend runs cannot reach review or delivery without passing, reviewer-verified security evidence', () => {
@@ -137,16 +144,16 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
     acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
   });
   const t = us({ version: '1.0.0' });
-  assert.match(decide({ usText: t, runRecord: rec(undefined) }).reason, /security-review/);
+  assert.match(decide({ story: t, runRecord: rec(undefined) }).reason, /security-review/);
   const blocked = sec({ verdict: 'BLOCK MERGE', counts: { critical: 1, high: 0, medium: 0, low: 0, info: 0 },
     findings: [{ id: 'SEC-001', criticality: 'Critical', confidence: 'Confirmed', location: 'A.java:10', introducedByChange: 'Yes', fix: 'parameterize query' }] });
-  assert.equal(decide({ usText: t, runRecord: rec(blocked) }).step, 'gates');
-  assert.equal(decide({ usText: t, runRecord: rec(sec()) }).step, 'review');
+  assert.equal(decide({ story: t, runRecord: rec(blocked) }).step, 'gates');
+  assert.equal(decide({ story: t, runRecord: rec(sec()) }).step, 'review');
   const verified = sec({ review: { status: 'go', evidence: 'reviewer re-read report against diff' } });
   const delivery = rec(verified);
-  assert.equal(decide({ usText: t, runRecord: delivery }).step, 'approval');
+  assert.equal(decide({ story: t, runRecord: delivery }).step, 'approval');
   delivery.humanApprovals = { dod: { status: 'go', approvedBy: 'human', evidence: 'approved', evidenceRef: 'dod-proof' } };
-  assert.equal(decide({ usText: t, runRecord: delivery }).step, 'delivery');
+  assert.equal(decide({ story: t, runRecord: delivery }).step, 'delivery');
 });
 
 test('frontend runs in both layouts require passing business-rule evidence before review and ownership verification before delivery', () => {
@@ -161,7 +168,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
       checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
       acCoverage: { 'AC-01': { tests: ['order test'], status: 'go' } },
     };
-    const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+    const next = () => decide({ story: us({ version: '1.0.0' }), contractsMode, runRecord: record });
     assert.match(next().reason, /frontend-business-rules/);
     const good = { status: 'go', evidence: 'frontend-business-rules: PASS, log', contract: 'approved example.yaml v1.0.0' };
     for (const fields of [{ status: 'pending' }, { status: 'no-go' }, { status: 'not-applicable' }, { evidence: '' }, { contract: '' }]) {
@@ -200,7 +207,7 @@ test('backend review/delivery require passing YAML configuration evidence in eit
         counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, findings: [], checkedWithNoFindings: [], notChecked: [],
         review: { status: 'go', evidence: 'report reviewed' } },
     };
-    const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+    const next = () => decide({ story: us({ version: '1.0.0' }), contractsMode, runRecord: record });
     assert.match(next().reason, /spring-config-yaml/);
     for (const entry of [{ status: 'pending', evidence: 'log' }, { status: 'no-go', evidence: 'properties found' },
       { status: 'not-applicable', evidence: 'no config' }, { status: 'go', evidence: '' }]) {
@@ -240,7 +247,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
           verdict: 'APPROVE', counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
           findings: [], checkedWithNoFindings: [], notChecked: [], review: { status: 'go', evidence: 'reviewed' } },
       };
-      const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+      const next = () => decide({ story: us({ version: '1.0.0' }), contractsMode, runRecord: record });
       assert.match(next().reason, /Mandatory observability/);
       for (const fields of [{ status: 'pending' }, { status: 'no-go' }, { status: 'not-applicable' },
         { evidence: '' }, { signals: '' }, { privacy: '<placeholder>' }]) {
@@ -269,7 +276,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
 
 test('sensitive integration evidence and independent review cannot be bypassed by green flags in either layout', () => {
   for (const repo of [undefined, 'backend|frontend|contracts', 'other']) {
-    const result = decide({ usText: us({ version: '1.0.0' }), runRecord: { repo, gates: { readyForReview: 'go', dod: 'go' } } });
+    const result = decide({ story: us({ version: '1.0.0' }), runRecord: { repo, gates: { readyForReview: 'go', dod: 'go' } } });
     assert.equal(result.step, 'gates');
     assert.match(result.reason, /absent\/unknown repo cannot bypass/);
   }
@@ -291,7 +298,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
           verdict: 'APPROVE', counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
           findings: [], checkedWithNoFindings: [], notChecked: [], review: { status: 'go', evidence: 'reviewed' } },
       };
-      const next = () => decide({ usText: us({ version: '1.0.0' }), contractsMode, runRecord: record });
+      const next = () => decide({ story: us({ version: '1.0.0' }), contractsMode, runRecord: record });
       assert.match(next().reason, /Mandatory sensitive-integrations/);
       for (const entry of [{ status: 'pending', evidence: 'log' }, { status: 'no-go', evidence: 'redacted finding' },
         { status: 'not-applicable', evidence: 'no integrations' }, { status: 'go', evidence: '' }]) {
@@ -324,7 +331,7 @@ test('testing evidence (command, result, happy/validation/error coverage) blocks
     visualFidelity: visual(),
     frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } } };
   for (const bad of [{ status: 'pending' }, { command: '' }, { result: '<result>' }, { coverage: { happy: 'x', validation: '', error: 'y' } }]) {
-    const next = decide({ usText: us({ version: '1.0.0' }), contractsMode: 'repo', runRecord: { ...record, testing: { ...testing(), ...bad } } });
+    const next = decide({ story: us({ version: '1.0.0' }), contractsMode: 'repo', runRecord: { ...record, testing: { ...testing(), ...bad } } });
     assert.match(next.reason, /Mandatory testing evidence/);
   }
 });
@@ -337,7 +344,7 @@ test('frontend visual fidelity: evidence blocks gates, partial needs human-accep
     socketPattern: { status: 'go', evidence: 'log' }, checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
     acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
   };
-  const next = () => decide({ usText: us({ version: '1.0.0' }), runRecord: record });
+  const next = () => decide({ story: us({ version: '1.0.0' }), runRecord: record });
   assert.match(next().reason, /visual-fidelity/);
   record.visualFidelity = { ...visual(), status: 'partial', acceptedDiffs: [], review: undefined };
   assert.match(next().reason, /visual-fidelity/);

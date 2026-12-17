@@ -7,18 +7,18 @@ replace existing gates or human decisions.
 
 ## Readiness score
 
-Evaluate the current US against only itself and explicitly linked sources:
+Evaluate the current OpenSpec change against only itself and explicitly linked sources:
 
 ```sh
 node <harness>/scripts/readiness-score.mjs evaluate \
   --root . \
-  --record private/harness-runs/US-001.json \
-  --us docs/functional/US-001.md \
-  --assessment private/readiness/US-001.json
+  --record private/harness-runs/orders-flow.json \
+  --change orders-flow --openspec openspec \
+  --assessment private/readiness/orders-flow.json
 ```
 
 For a US stored in another approved repository, set that repository's relative
-root in `run-record.evidenceRoots` and pass `--us-repository <name>`. For
+root in `run-record.evidenceRoots` and pass `--change-repository <name>`. For
 example, a frontend run can use the backend-owned US without copying it into
 frontend. The source path is relative to that configured root.
 
@@ -56,7 +56,7 @@ command or approve a change:
 
 ```sh
 node <harness>/scripts/evidence.mjs capture \
-  --root . --record private/harness-runs/US-001.json \
+  --root . --record private/harness-runs/orders-flow.json \
   --id tests-001 --kind command-log \
   --path reports/tests.log --subject src/module/Changed.java \
   --command "mvn test" --exit-code 0
@@ -87,12 +87,12 @@ with `evidenceRef`, or an explicit `gap` that remains open and sets
 
 Add references to the run-record's `contextSources`. Each entry identifies a
 source path and SHA-256, `approvalStatus: "approved"`, `approvedBy`,
-`evidenceRef`, `linkedUserStories`, and optional short anchors. Then prepare a
+`evidenceRef`, `linkedChanges`, and optional short anchors. Then prepare a
 private manifest:
 
 ```sh
 node <harness>/scripts/task-context.mjs prepare \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01
 ```
 
 The output is under `private/harness-context/<US>/<run>.md`. It contains
@@ -108,11 +108,11 @@ human begins model/implementation changes. Define the allowed scope in
 
 ```sh
 node <harness>/scripts/execution-telemetry.mjs start \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01
 node <harness>/scripts/change-guard.mjs snapshot \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01
 node <harness>/scripts/change-guard.mjs check \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01
 ```
 
 The baseline fingerprints Git status and file content, including untracked
@@ -129,13 +129,13 @@ exhaustion blocks and escalates to a human instead of starting another loop.
 ## Driver entry point
 
 ```sh
-node <harness>/scripts/next.mjs US-001 \
+node <harness>/scripts/next.mjs orders-flow --openspec openspec \
   --contracts ../backend/docs \
-  --record private/harness-runs/US-001.json \
+  --record private/harness-runs/orders-flow.json \
   --run run-2026-01-01
 ```
 
-The driver checks current US/source hashes, readiness score, human approval,
+The driver checks current change/source hashes, readiness score, human approval,
 contract release, evidence, review proofs, recovery state, existing gates and
 the change guard. It reports the next step or an explicit blocker. Existing
 stack gates and approval requirements remain in force; this command does not

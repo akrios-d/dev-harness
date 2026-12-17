@@ -59,6 +59,18 @@ test('writes private telemetry only when git ignores its destination and links i
   assert.deepEqual(record.executionTelemetry.runs[0], {
     runId, file: result.file, status: 'running', usageStatus: 'unavailable', startedAt: at(0), endedAt: null,
   });
+
+  test('reads legacy userStory telemetry through the migrated change identity', (t) => {
+    const root = project(t);
+    const common = { root, recordPath, runId };
+    const { file } = startRun(common);
+    const path = join(root, file);
+    const { change: identity, ...telemetry } = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({
+      ...telemetry, userStory: { us: identity.change, repo: identity.repo, contractVersion: identity.contractVersion },
+    }));
+    assert.equal(buildReport(common).change, 'US-001');
+  });
   const telemetry = JSON.parse(readFileSync(join(root, result.file), 'utf8'));
   assert.equal(telemetry.usage.status, 'unavailable');
   assert.equal(telemetry.usage.calls.length, 0);
@@ -265,7 +277,7 @@ test('keeps overlapping agent intervals unassigned and does not report zero call
 
 test('publishes private task logs, offline history and a numeric-only baseline without imported advisories', (t) => {
   const root = project(t);
-  const record = { us: 'US-001', repo: 'backend', changeId: 'sample-change', contractVersion: '1.0.0' };
+  const record = { change: 'sample-change', repo: 'backend', contractVersion: '1.0.0' };
   writeFileSync(join(root, recordPath), JSON.stringify(record));
   const cli = join(rootHarness, 'scripts/execution-telemetry.mjs');
   const run = (...args) => {
@@ -295,14 +307,14 @@ test('publishes private task logs, offline history and a numeric-only baseline w
 
   const log = run('task-log', '--record', recordPath, '--run', 'later');
   assert.match(readFileSync(join(root, log['task-log.md']), 'utf8'), /Event timeline/);
-  assert.equal(JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8')).changeId, 'sample-change');
+  assert.equal(JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8')).change, 'sample-change');
   const history = run('history');
   const html = readFileSync(join(root, history['index.html']), 'utf8');
   assert.match(html, /50\.0% \(1\/2\)/);
   assert.match(html, /Median wall time: 300000 ms/);
-  assert.match(html, /change-sample-change\/later\/index\.html/);
+  assert.match(html, /sample-change\/later\/index\.html/);
   assert.match(html, /Lost recorded PASS.*Recorded corrections.*Recorded error events/);
-  const prefix = join(root, 'private/harness-telemetry/change-sample-change');
+  const prefix = join(root, 'private/harness-telemetry/sample-change');
   assert.match(readFileSync(join(prefix, 'later/index.html'), 'utf8'), /&lt;script&gt;/);
   assert.match(readFileSync(join(prefix, 'later/events.csv'), 'utf8'), /"'=1\+1 <script> ""sample"""/);
   const zip = join(prefix, `${runId}/metrics.zip`);

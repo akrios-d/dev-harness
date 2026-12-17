@@ -21,7 +21,7 @@ For Java/Spring, configuration ALWAYS uses `application.yaml` and `application-<
 
 Apply the client-rules documents listed in the task-context manifest (`skills/client-rules/SKILL.md`) to the diff and record the result; they outrank generic best practices but never security, privacy or backend business-rule ownership.
 
-For frontend work, verify the real `visual-fidelity` run: reference screenshot is the approved one for the US, every US screen is in the report, axe has no critical/serious violations, and any `partial` rests on human-accepted known diffs within the stated limits. Record `visualFidelity.review` (`status: go`, evidence) before delivery; a not-applicable reason needs your explicit confirmation.
+For frontend work, verify the real `visual-fidelity` run: reference screenshot is the approved one for the change, every change screen is in the report, axe has no critical/serious violations, and any `partial` rests on human-accepted known diffs within the stated limits. Record `visualFidelity.review` (`status: go`, evidence) before delivery; a not-applicable reason needs your explicit confirmation.
 
 For frontend work, verify actual `frontend-business-rules` execution and `frontendBusinessRules` evidence/contract reference before review. The lexical heuristic cannot prove ownership: inspect nonnumeric policies, named/imported constants, split expressions, helper calls and all other undetected rules. Record this semantic verification under `frontendBusinessRules.review` (`status: go` only when verified, plus evidence referencing inspected code/backend/contract). Pending/failing gate evidence blocks review/delivery; missing reviewer verification blocks delivery. Humans still approve the model, DoD and residual uncertainty.
 

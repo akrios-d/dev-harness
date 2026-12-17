@@ -25,7 +25,7 @@ test('adapters mention the backend-owned contract only in backend mode', () => {
   assert.match(copilotAgents('/h', 'java', 'repo')['.github/agents/analyst.agent.md'], /contracts repo/);
   assert.match(copilotAgents('/h', 'java')['.github/agents/analyst.agent.md'], /backend repo/);
   assert.match(devinPrompt('/h', 'angular', 'backend'), /backend-owned/);
-  assert.match(devinPrompt('/h', 'angular', 'repo'), /Pin to the contract version/);
+  assert.match(devinPrompt('/h', 'angular', 'repo'), /Pin to the approved contract version/);
   assert.match(devinPrompt('/h', 'angular'), /backend-owned/);
 });
 

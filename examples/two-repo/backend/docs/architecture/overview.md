@@ -2,7 +2,7 @@
 
 - Status: draft | approved
 - Version / date:
-- Related: US-xxx, ADR-NNNN, `openapi/<module>.yaml`
+- Related: OpenSpec change `<change>`, ADR-NNNN, `openapi/<module>.yaml`
 
 ## 1. Context and goals
 What problem, who uses it, what is out of scope.

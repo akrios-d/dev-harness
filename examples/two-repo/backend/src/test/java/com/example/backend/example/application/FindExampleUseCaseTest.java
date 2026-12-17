@@ -16,7 +16,7 @@ class FindExampleUseCaseTest {
     private final FindExampleUseCase useCase = new FindExampleUseCase(repository);
 
     @Test
-    @Tag("US-EXAMPLE/AC-01")
+    @Tag("example/read-an-example/existing-id")
     void returnsEntryFromThePort() {
         var entry = new ExampleEntry("1", "First example");
         when(repository.find("1")).thenReturn(Optional.of(entry));
@@ -24,7 +24,7 @@ class FindExampleUseCaseTest {
     }
 
     @Test
-    @Tag("US-EXAMPLE/AC-02")
+    @Tag("example/read-an-example/unknown-id")
     void returnsEmptyWhenThePortHasNoEntry() {
         when(repository.find("missing")).thenReturn(Optional.empty());
         assertThat(useCase.find("missing")).isEmpty();

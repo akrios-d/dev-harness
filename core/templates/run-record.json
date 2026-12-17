@@ -1,5 +1,5 @@
 {
-  "us": "US-000",
+  "change": "orders-flow",
   "repo": "backend|frontend|contracts",
   "contractVersion": "0.0.0",
   "modelApproval": {
@@ -12,7 +12,7 @@
     "revision": "",
     "approvedVersion": ""
   },
-  "userStoryRepository": null,
+  "changeRepository": null,
   "evidenceRoots": {},
   "scope": { "allowedPaths": [] },
   "readinessSources": [],

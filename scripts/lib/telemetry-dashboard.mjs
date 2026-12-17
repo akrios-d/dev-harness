@@ -13,7 +13,7 @@ const escapeHtml = (value) => String(display(value)).replace(/[&<>"']/g, (c) => 
 ));
 const artifactDir = (report) => report.file.slice(0, -5);
 const runUrl = (report) => `${artifactDir(report).slice(TELEMETRY_DIR.length + 1).split('/').map(encodeURIComponent).join('/')}/index.html`;
-const runName = (report) => `${report.changeId ?? report.userStory} / ${report.runId}`;
+const runName = (report) => `${report.change} / ${report.runId}`;
 const flags = (comparison) => [
   ...(comparison?.lostPass ? ['Lost recorded PASS'] : []),
   ...(comparison?.rows.filter((row) => row.regressed).map((row) => row.label) ?? []),

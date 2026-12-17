@@ -22,7 +22,7 @@ class OpenApiContractTest {
     MockMvc mvc;
 
     @Test
-    @Tag("US-EXAMPLE/AC-01")
+    @Tag("example/read-an-example/existing-id")
     void okResponseMatchesTheDeclaredExampleSchema() throws Exception {
         var spec = Files.readString(Path.of("openapi", "example.yaml"));
         assertThat(spec).contains("/examples/{id}", "'200'", "'404'", "required: [id]");
@@ -33,7 +33,7 @@ class OpenApiContractTest {
     }
 
     @Test
-    @Tag("US-EXAMPLE/AC-02")
+    @Tag("example/read-an-example/unknown-id")
     void undeclaredStatusesAreNotReturned() throws Exception {
         mvc.perform(get("/examples/unknown")).andExpect(status().isNotFound());
     }

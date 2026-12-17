@@ -98,28 +98,19 @@ const sha256File = (root, record, path, repository) => {
   } catch { return null; }
 };
 
-function sourcesFor(record, root, usId, usPath, usText, usRepository, evidence) {
+function sourcesFor(record, root, usId, story, changeRepository, evidence) {
   const sources = new Map();
   const findings = [];
-  const storyLocation = pathFor(root, record, usPath, usRepository);
-  if (!storyLocation || !/^US-[A-Za-z0-9-]+\.md$/.test(storyLocation.rel.split('/').at(-1))) {
-    return { sources, findings: ['user-story source path is invalid or outside the project'] };
-  }
-  const storyHash = sha256File(root, record, storyLocation.rel, usRepository);
-  if (!storyHash) return { sources, findings: ['user-story source is missing or unreadable'] };
-  if (readFileSync(storyLocation.absolute, 'utf8') !== usText) findings.push('provided user story text does not match the current file');
-  const readiness = /^-\s*Readiness:\s*(.+)$/mi.exec(usText)?.[1]?.trim().toLowerCase() ?? '';
-  const readinessApproval = record.humanApprovals?.readiness;
-  const readinessEvidence = evidence.artifacts.get(readinessApproval?.evidenceRef);
-  const storyApproved = /^approved(?:\s|$)/.test(readiness) && !/\bnot approved\b/.test(readiness)
-    && readinessApproval?.status === 'go' && readinessApproval.approvedBy?.trim()
-    && evidence.validIds.has(readinessApproval.evidenceRef) && readinessEvidence?.kind === 'human-decision'
-    && readinessEvidence.subjects.some((subject) => subject.path === storyLocation.rel && subject.sha256 === storyHash
-      && (subject.repository ?? record.repo) === usRepository);
+  const storyLocation = story?.status === 'active' && story.id === usId ? pathFor(root, record, story.path, changeRepository) : null;
+  if (!storyLocation) return { sources, findings: ['OpenSpec change is missing, does not match the run-record or is outside the project'] };
+  const storyHash = story.sha256;
+  const readiness = story.readiness;
+  // Approval lives in the change itself: per-requirement, hash-bound TO BE approvals plus a fresh AS IS baseline.
+  const storyApproved = readiness === 'approved';
   sources.set('user-story', {
-    path: storyLocation.rel, repository: usRepository, sha256: storyHash, content: usText, linkedUserStories: [usId],
-    evidenceRef: readinessApproval?.evidenceRef ?? null,
-    approvalStatus: storyApproved ? 'approved' : /proposed|pending|draft|not approved/.test(readiness) ? 'proposed' : 'unknown',
+    path: storyLocation.rel, repository: changeRepository, sha256: storyHash, content: story.text, linkedChanges: [usId],
+    evidenceRef: null,
+    approvalStatus: storyApproved ? 'approved' : 'proposed',
   });
   for (const [index, source] of (record.readinessSources ?? []).entries()) {
     if (!source || typeof source.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(source.id) || sources.has(source.id)) {
@@ -132,7 +123,7 @@ function sourcesFor(record, root, usId, usPath, usText, usRepository, evidence) 
       findings.push(`readiness source ${source.id} is outside allowed project paths`);
       continue;
     }
-    if (!Array.isArray(source.linkedUserStories) || !source.linkedUserStories.includes(usId)) {
+    if (!Array.isArray((source.linkedChanges ?? source.linkedUserStories)) || !(source.linkedChanges ?? source.linkedUserStories).includes(usId)) {
       findings.push(`readiness source ${source.id} is not explicitly linked to ${usId}`);
       continue;
     }
@@ -145,7 +136,7 @@ function sourcesFor(record, root, usId, usPath, usText, usRepository, evidence) 
       continue;
     }
     if (source.approvalStatus === 'derived-from-user-story' &&
-      (repository !== usRepository || location.rel !== storyLocation.rel || source.sha256 !== storyHash)) {
+      (repository !== changeRepository || location.rel !== storyLocation.rel || source.sha256 !== storyHash)) {
       findings.push(`readiness source ${source.id} is not the current user-story source`);
       continue;
     }
@@ -161,7 +152,7 @@ function sourcesFor(record, root, usId, usPath, usText, usRepository, evidence) 
     sources.set(source.id, {
       path: location.rel, repository, sha256: source.sha256,
       content: readFileSync(location.absolute, 'utf8'),
-      linkedUserStories: source.linkedUserStories, approvalStatus: source.approvalStatus,
+      linkedChanges: source.linkedChanges ?? source.linkedUserStories, approvalStatus: source.approvalStatus,
       evidenceRef: source.evidenceRef ?? null,
     });
   }
@@ -179,13 +170,13 @@ function input(assessment, criterion, item) {
   return section?.[item] ?? null;
 }
 
-export function scoreReadiness({ root, record, usText, usPath, usRepository = record?.userStoryRepository ?? record?.repo, assessment }) {
-  const usId = record?.us;
-  if (typeof usId !== 'string' || !/^US-[A-Za-z0-9-]+$/.test(usId)) {
-    return { ok: false, findings: ['run-record needs a valid US id'], score: null };
+export function scoreReadiness({ root, record, story, changeRepository = record?.changeRepository ?? record?.userStoryRepository ?? record?.repo, assessment }) {
+  const usId = record?.change;
+  if (typeof usId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,59}$/.test(usId)) {
+    return { ok: false, findings: ['run-record needs a valid OpenSpec change id ("change")'], score: null };
   }
   const evidence = verifyEvidenceArtifacts(record, root);
-  const { sources, findings } = sourcesFor(record, root, usId, usPath, usText, usRepository, evidence);
+  const { sources, findings } = sourcesFor(record, root, usId, story, changeRepository, evidence);
   findings.push(...evidence.findings);
   const normalized = {};
   const criteria = [];
@@ -205,8 +196,9 @@ export function scoreReadiness({ root, record, usText, usPath, usRepository = re
       if (status === 'not-applicable') {
         const approvalArtifact = evidence.artifacts.get(answer?.reviewEvidenceRef);
         const story = sources.get('user-story');
-        const boundToStory = approvalArtifact?.subjects?.some((subject) => subject.path === story?.path
-          && subject.sha256 === story?.sha256 && (subject.repository ?? record.repo) === story?.repository);
+        // The decision must be bound (and hash-fresh, via evidence verification) to a file of this change's delta specs.
+        const boundToStory = approvalArtifact?.subjects?.some((subject) => subject.path.startsWith(`${story?.path}/specs/`)
+          && (subject.repository ?? record.repo) === story?.repository);
         if (!answer?.reason?.trim() || !answer?.reviewedBy?.trim() ||
           !evidence.validIds.has(answer?.reviewEvidenceRef) || approvalArtifact?.kind !== 'human-decision' || !boundToStory) {
           checkFindings.push('N/A needs a reason, reviewer and current human-decision evidence');
@@ -266,8 +258,8 @@ export function scoreReadiness({ root, record, usText, usPath, usRepository = re
   const threshold = readinessBand(score);
   const allFindings = [...new Set([...findings, ...itemFindings, ...mandatoryBlockers.map((item) => `mandatory requirement is missing or unverified: ${item}`)])];
   const sourceFingerprint = hash(JSON.stringify({
-    usId, usPath: pathFor(root, record, usPath, usRepository)?.rel ?? null,
-    usRepository, usHash: sha256File(root, record, usPath, usRepository),
+    usId, usPath: story?.path ?? null,
+    changeRepository, changeHash: story?.sha256 ?? null,
     sources: [...sources].map(([id, source]) => [id, source.repository, source.path, source.sha256, source.approvalStatus, source.evidenceRef]),
     assessment: normalized,
   }));
@@ -285,10 +277,10 @@ export function readinessBand(score) {
   return 'eligible-pending-approvals';
 }
 
-export function verifyReadinessScore({ root, record, usText, usPath, usRepository = record?.userStoryRepository ?? record?.repo }) {
+export function verifyReadinessScore({ root, record, story, changeRepository = record?.changeRepository ?? record?.userStoryRepository ?? record?.repo }) {
   const stored = record?.readinessAssessment;
   if (!stored || typeof stored !== 'object') return { ok: false, findings: ['readiness assessment has not been evaluated'] };
-  const checked = scoreReadiness({ root, record, usText, usPath, usRepository, assessment: stored });
+  const checked = scoreReadiness({ root, record, story, changeRepository, assessment: stored });
   if (!checked.ok) return checked;
   if (stored.sourceFingerprint !== checked.score.sourceFingerprint || stored.score !== checked.score.score) {
     return { ok: false, findings: ['readiness assessment is stale; approved sources or answers changed'] };
@@ -297,23 +289,9 @@ export function verifyReadinessScore({ root, record, usText, usPath, usRepositor
   return { ok: true, score: checked.score, findings: [] };
 }
 
-export function verifyStoryApproval({ root, record, usText, usPath, usRepository = record?.userStoryRepository ?? record?.repo }) {
-  const evidence = verifyEvidenceArtifacts(record, root);
-  const location = pathFor(root, record, usPath, usRepository);
-  if (!location) return { ok: false, reason: 'user-story source path is invalid or outside its configured repository root' };
-  let contents;
-  try { contents = readFileSync(location.absolute, 'utf8'); } catch {
-    return { ok: false, reason: 'user-story source is missing or unreadable' };
-  }
-  if (contents !== usText) return { ok: false, reason: 'user-story changed after it was loaded' };
-  const digest = sha256File(root, record, usPath, usRepository);
-  const approval = record?.humanApprovals?.readiness;
-  const artifact = evidence.artifacts.get(approval?.evidenceRef);
-  const readiness = /^-\s*Readiness:\s*(.+)$/mi.exec(usText)?.[1]?.trim().toLowerCase() ?? '';
-  const bound = artifact?.subjects?.some((subject) => subject.path === location.rel
-    && subject.sha256 === digest && (subject.repository ?? record.repo) === usRepository);
-  const ok = /^approved(?:\s|$)/.test(readiness) && !/\bnot approved\b/.test(readiness)
-    && approval?.status === 'go' && Boolean(approval.approvedBy?.trim())
-    && evidence.validIds.has(approval.evidenceRef) && artifact?.kind === 'human-decision' && bound;
-  return { ok, reason: ok ? null : 'user story is not human-approved with current evidence bound to its content', findings: evidence.findings };
+export function verifyStoryApproval({ root, record, story, changeRepository = record?.changeRepository ?? record?.userStoryRepository ?? record?.repo }) {
+  const location = story?.status === 'active' ? pathFor(root, record, story.path, changeRepository) : null;
+  if (!location) return { ok: false, reason: 'OpenSpec change path is invalid or outside its configured repository root' };
+  const ok = story.readiness === 'approved';
+  return { ok, reason: ok ? null : 'change is not human-approved: every affected AS IS requirement and every TO BE requirement needs its own fresh, hash-bound approval'};
 }

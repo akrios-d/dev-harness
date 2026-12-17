@@ -19,7 +19,7 @@ The catalog is read offline from `node_modules/<ds-package>/catalog.json` (or `-
   "deprecated": false } ] }
 ```
 
-`screens.json` lists, per screen of the US, the pieces it needs (`name`, optional `selector`, `inputs`, `variant`;
+`screens.json` lists, per screen of the change, the pieces it needs (`name`, optional `selector`, `inputs`, `variant`;
 `build: true` for something you intend to build; `notInDs` with the reason; `designDecision` with an open question):
 
 ```json

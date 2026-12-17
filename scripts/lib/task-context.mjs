@@ -4,6 +4,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { verifyEvidenceArtifacts } from './evidence-facts.mjs';
 import { ensurePrivateDirectories, privateFile } from './private-store.mjs';
 import { clientRuleDocs } from './client-rules.mjs';
+import { WORK_ID, workId } from './openspec.mjs';
 
 const PRIVATE = /(^|\/)(?:private|node_modules|dist)(\/|$)/;
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -35,14 +36,14 @@ function sourceFile(root, record, source) {
 }
 
 export function prepareTaskContext({ root = process.cwd(), record, runId }) {
-  if (!record || !/^US-[A-Za-z0-9-]+$/.test(record.us ?? '') || !Array.isArray(record.contextSources)) throw new Error('run-record needs a US id and explicit contextSources');
+  if (!record || !WORK_ID.test(workId(record) ?? '') || !Array.isArray(record.contextSources)) throw new Error('run-record needs a change id and explicit contextSources');
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(runId ?? '')) throw new Error('--run must be a short identifier');
   const evidence = verifyEvidenceArtifacts(record, root);
   if (!evidence.ok) throw new Error(`run-record evidence is stale or incomplete: ${evidence.findings.join('; ')}`);
   const sources = record.contextSources.map((source) => {
     if (source.approvalStatus !== 'approved' || !source.approvedBy?.trim() || !source.evidenceRef ||
-      !Array.isArray(source.linkedUserStories) || !source.linkedUserStories.includes(record.us)) {
-      throw new Error(`context source ${source.id ?? '(missing)'} is not approved and linked to ${record.us}`);
+      !Array.isArray((source.linkedChanges ?? source.linkedUserStories)) || !(source.linkedChanges ?? source.linkedUserStories).includes(workId(record))) {
+      throw new Error(`context source ${source.id ?? '(missing)'} is not approved and linked to ${workId(record)}`);
     }
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(source.id ?? '')) throw new Error('context source id must be a short identifier');
     const approval = evidence.artifacts.get(source.evidenceRef);
@@ -63,7 +64,7 @@ export function prepareTaskContext({ root = process.cwd(), record, runId }) {
   if (!sources.length) throw new Error('no approved context sources are linked to this US');
   const clientRules = clientRuleDocs(root, record.repo);
   const manifest = [
-    `# Approved context manifest: ${record.us}`,
+    `# Approved context manifest: ${workId(record)}`,
     '',
     'This manifest contains references only. Source content is not copied into this repository.',
     '',
@@ -83,11 +84,11 @@ export function prepareTaskContext({ root = process.cwd(), record, runId }) {
       '',
     ] : []),
   ].join('\n');
-  const output = privateFile(root, `private/harness-context/${record.us}/${runId}.md`);
+  const output = privateFile(root, `private/harness-context/${workId(record)}/${runId}.md`);
   const temp = `${output.file}.${process.pid}.tmp`;
   ensurePrivateDirectories(root, output.relativePath);
   mkdirSync(resolve(output.file, '..'), { recursive: true, mode: 0o700 });
   writeFileSync(temp, manifest, { flag: 'wx', mode: 0o600 });
   renameSync(temp, output.file);
-  return { manifest: output.relativePath, sourceCount: sources.length, clientRuleCount: clientRules.length, runId, userStory: record.us };
+  return { manifest: output.relativePath, sourceCount: sources.length, clientRuleCount: clientRules.length, runId, change: workId(record) };
 }

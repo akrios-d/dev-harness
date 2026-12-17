@@ -135,7 +135,7 @@ Start with `examples/two-repo/`: create only `backend` and `frontend` repositori
 - `skills/`: curated generic skills (coding, commits, PR, review, conflicts, security, e2e, requirements, socket-pattern). Refresh with `node scripts/sync-skills.mjs <source-skills-dir>`. Stack skills for Java and Angular are in `stacks/`.
 - `gates/`: deterministic checks (Node, no dependencies).
 - `adapters/`: notes per tool; the files are generated into each project by `setup.mjs`.
-- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a US), `execution-telemetry.mjs` (private run log, usage import and report), `readiness-score.mjs`, `evidence.mjs`, `task-context.mjs`, `change-guard.mjs`, `sync-skills.mjs`, `intake.mjs` (legacy-migration intake: validates a `specs/` package and its generated user stories, converts them to harness US files and reports blockers).
+- `scripts/`: `setup.mjs` (link project, generate Copilot agents and Devin prompt), `next.mjs` (driver: prints the next step for a change), `execution-telemetry.mjs` (private run log, usage import and report), `readiness-score.mjs`, `evidence.mjs`, `task-context.mjs`, `change-guard.mjs`, `sync-skills.mjs`, `intake.mjs` (OpenSpec intake, baseline/archive verification, legacy-to-OpenSpec converter), `migrate-us.mjs` (US run-record to change).
 - `docs/PLAN.md`, `docs/PILOT.md`: decisions, roadmap, pilot checklist.
 
 ## Quick start
@@ -162,12 +162,30 @@ Angular also runs `gates/visual-fidelity.mjs` with `--record`: it judges the pro
 
 For backend-owned new/changed contracts, the driver stays at the model step until the run-record records actual human `modelApproval` (`status`, `approvedBy`, `evidence`). It detects this mode from setup or `<backend>/docs`; `--contracts-mode backend|repo` overrides detection. A spec version does not approve the model.
 
-Legacy migration (for example a low-code platform): the package from the analysis tool is not trusted, it is validated on entry.
+## OpenSpec workflow (the only functional format)
+
+Everything functional is OpenSpec. The change id (kebab-case) replaces the old US id in the run-record (`change`), driver, readiness score, AC coverage gate, telemetry and task context. Scenario refs are `<capability>/<requirement-slug>/<scenario-slug>` and tests carry them.
+
+- **AS IS baseline** (`openspec/specs/<capability>/spec.md`): the legacy requirements, approved by a **PO or BA** in `openspec/baseline-approvals.json` (`{"approvals":[{"kind":"as-is","ref":"<capability>/<requirement-slug>","sha256":"<hash>","role":"PO|BA","approvedBy":"<name>","evidenceRef":"<repo-relative file>","evidenceSha256":"<sha256 of that file>"}]}`). It is **immutable**: `node scripts/intake.mjs --openspec openspec --verify-baseline` (run it in CI) fails on any edit, removal or merge of an approved requirement; being hash-fresh alone is not the guarantee, the gate is. Versioning a new baseline is deferred and needs an explicit decision plus a new PO/BA approval.
+- **TO BE change** (`openspec/changes/<change>/`: `proposal.md`, `specs/<capability>/spec.md` delta, `design.md`, `tasks.md`): the future solution derived from the approved AS IS. Only the delta specs are normative; proposal/design/tasks are context and approve nothing. It may be refined freely, but each edit makes its approval stale. Approvals live in `approvals.json` inside the change: `{"approvals":[{"kind":"to-be","ref":"<cap>/<req>","sha256":"<hash>","approvedBy":"..","evidenceRef":"..","evidenceSha256":"..","derivedFrom":["<cap>/<req>"]}],"contractImpact":{"value":"new|changed|none","approvedBy":"..","evidenceRef":"..","evidenceSha256":".."},"resolved":{"<gap-id>":"decision"}}`. ADDED/RENAMED requirements must name `derivedFrom` AS IS requirements that are approved and fresh; MODIFIED/REMOVED derive implicitly.
+- **Evidence limit.** Every approval's `evidenceRef` must be a repo-relative, non-symlink, non-empty text file (the exported decision record) whose sha256 matches `evidenceSha256`; a missing, changed or out-of-repo file invalidates the approval. This proves the record exists and is unchanged since it was recorded. It does **not** authenticate the approver: `approvedBy` and `role` are recorded identities, and verifying them (signed commits, PR approval, ticket system) is outside the harness.
+- **Order**: no TO BE work starts until the AS IS baseline of every affected capability is approved and hash-fresh (driver step `baseline`); then the TO BE needs its own human approval. Neither approval substitutes for the other, and a TO BE implementation never updates or promotes the AS IS.
+- **Archive**: only `openspec archive <change> --skip-specs`; `node scripts/intake.mjs --openspec openspec --verify-archive <change>` verifies it (archived approvals still match the archived deltas, baseline untouched). The harness never merges into `openspec/specs/**` and archive never approves.
+- Module = capability name; contract impact is derived from the deltas and human-confirmed; contract version comes from the OpenAPI `info.version` recorded as `contractVersion` in the run-record. These and run-records, telemetry, logs and CI evidence are the only external metadata, because OpenSpec has no place for them.
 
 ```bash
-node scripts/intake.mjs --specs <specs> --stories <GeneratedUserStories> --out <contracts> [--decisions decisions.json]
+node scripts/intake.mjs --openspec <openspec-dir> --change <change> [--report <file>]   # exit 0 approved, 3 blocked, 1 invalid
+node scripts/next.mjs <change> --openspec <openspec-dir> [--contracts <path>] [--record <run-record>] [--run <id>]
 ```
 
-`decisions.json` is where humans approve stories and resolve ambiguities: `{"approved": ["US-001"], "resolved": {"AMB-F-001": "decision or ASSUMPTION: ..."}}`. Stories stay `Readiness: blocked` (the driver says no-go) until approved and all their ambiguities are decided. Output: `contracts/functional/US-*.md` and `INTAKE-REPORT.md`.
+Intake is a deterministic Markdown parser: specs without valid requirements (`SHALL`/`MUST`) and `#### Scenario:` blocks fail explicitly; gap markers (`TBD`/`TODO`/`NEEDS CLARIFICATION`) block until resolved; two active changes touching the same capability block. `.openspec.yaml` is not parsed. Known limitation: a change that only REMOVES requirements is not supported yet.
+
+Legacy migration (for example a low-code platform) is only a converter into OpenSpec; the package is not trusted and is validated on entry:
+
+```bash
+node scripts/intake.mjs --specs <specs> --stories <GeneratedUserStories> --openspec-out <openspec-dir> --change <change>
+```
+
+It writes `changes/<change>/` (ADDED requirements, scenarios from the AC table, `proposal.md`) and `LEGACY-CONVERSION-REPORT.md`; it never writes `openspec/specs`, refuses to overwrite files or follow symlinks, and fails closed for stories spanning several capabilities. Nothing is approved. Old `US-*` run-records are read-only for one release; migrate with `node scripts/migrate-us.mjs` (dry-run by default) and re-approve.
 
 See `POLICY.md` for the rules and `docs/PLAN.md` for the roadmap.

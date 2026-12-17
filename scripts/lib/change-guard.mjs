@@ -59,7 +59,7 @@ const allowed = (path, patterns) => patterns.some((pattern) => (
 
 export function snapshotChanges({ root = process.cwd(), record, runId }) {
   const base = resolve(root);
-  const { file, relPath, telemetry } = loadRun(base, record, runId);
+  const { file, relPath, telemetry } = loadRun(base, record, runId, { matchContractVersion: false });
   if (telemetry.changeGuard?.baseline) throw new Error('change-guard baseline already exists; start a new run instead of replacing it');
   const baseline = snapshot(base);
   telemetry.changeGuard = {
@@ -79,7 +79,8 @@ function hasCommit(root) {
 
 export function checkChanges({ root = process.cwd(), record, runId, allowPaths = [] }) {
   const base = resolve(root);
-  const { file, relPath, telemetry } = loadRun(base, record, runId);
+  // The guard can be active before a contract version has been selected.
+  const { file, relPath, telemetry } = loadRun(base, record, runId, { matchContractVersion: false });
   const guard = telemetry.changeGuard;
   if (!guard?.baseline) return { status: 'blocked', reason: 'change-guard baseline is missing; no scope decision can be made', unexpected: [] };
   const current = snapshot(base);

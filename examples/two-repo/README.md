@@ -1,7 +1,7 @@
 # Two-repo example (backend-owned contract)
 
 Recommended/default architecture: only backend and frontend application repos.
-Same `US-EXAMPLE` flow as the three-repo alternative in `../`, without a contracts repo. Contract-first: `backend/openapi/example.yaml` is hand-written; nothing is generated from controllers. The harness is shared tooling, not a third application repo.
+Same `read-example` OpenSpec change flow as the three-repo alternative in `../`, without a contracts repo. Contract-first: `backend/openapi/example.yaml` is hand-written; nothing is generated from controllers. The harness is shared tooling, not a third application repo.
 
 Socket Pattern is mandatory on both stacks: Java root `IExamples`, pure use case and internal repository port/adapter; Angular contracts, component-scoped viewmodel and delegating page. Coding-guidelines/authorized Conventional Commits evidence follows the same policy as the three-repo variant.
 
@@ -32,7 +32,8 @@ configuration instructions and heuristic limits](../README.md#sensitive-integrat
 | Folder | What it is |
 | --- | --- |
 | `backend/openapi/` | Hand-written OpenAPI, one file per Modulith module. |
-| `backend/docs/` | `functional/` (user stories), `architecture/` (overview, module map, ADRs). |
+| `backend/openspec/` | OpenSpec change `read-example` (TO BE delta, unapproved: a human must approve it in `approvals.json`). |
+| `backend/docs/` | `architecture/` (overview, module map, ADRs). |
 | `backend/contracts-ts/` | Build helper run by Maven: openapi-typescript -> `@team/contracts` package. |
 | `backend/` (rest) | Java 21, Boot 4, Modulith. DTOs are generated into `example.web.dto` (target/). |
 | `frontend/` | Angular 21 + Transloco. `@team/contracts` is `file:../backend/target/generated-clients/typescript`. |
@@ -45,13 +46,13 @@ cd backend && ./mvnw -B verify            # Java-only: ./mvnw -B verify -Dcontra
 # Frontend: generate through the backend Maven build, link, test
 cd ../frontend && npm run generate:contracts && npm install && npm test -- --watch=false
 # Full gates, sequentially (frontend generation also runs backend Maven):
-(cd ../backend && node ../../../gates/run.mjs --stack java --us docs/functional/US-EXAMPLE.md)
-node ../../../gates/run.mjs --stack angular --us ../backend/docs/functional/US-EXAMPLE.md
+(cd ../backend && node ../../../gates/run.mjs --stack java --change read-example --openspec openspec)
+node ../../../gates/run.mjs --stack angular --change read-example --openspec ../backend/openspec
 
 # Harness (run from each repo; link once with --contracts backend)
 node ../../../scripts/setup.mjs ../backend --stack java --contracts backend
 node ../../../scripts/setup.mjs . --stack angular --contracts backend
-node ../../../scripts/next.mjs US-EXAMPLE --contracts ../backend/docs
+node ../../../scripts/next.mjs read-example --openspec ../backend/openspec --contracts ../backend/docs
 ```
 
 ## Notes

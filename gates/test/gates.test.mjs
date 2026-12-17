@@ -32,7 +32,7 @@ test('ac coverage reports uncovered ACs', () => {
     'US-1.md': 'AC-1 AC-2',
     'src/FooTest.java': '// US-1/AC-1',
   });
-  const r = checkAcCoverage(root, join(root, 'US-1.md'));
+  const r = checkAcCoverage(root, ['AC-1', 'AC-2']);
   assert.equal(r.ok, false);
   assert.deepEqual(r.findings, ['no test references AC-2']);
 });

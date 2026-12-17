@@ -176,7 +176,7 @@ export function verifyContractRelease(record, root, expectedVersion) {
   if (approval?.status !== 'go' || !approval.approvedBy?.trim() || !approval.evidence?.trim() || !approval.evidenceRef) {
     findings.push('contract model has no recorded human approval');
   }
-  if (!expectedVersion || approval?.approvedVersion !== expectedVersion) findings.push('model approval version does not match the user story contract version');
+  if (!expectedVersion || approval?.approvedVersion !== expectedVersion) findings.push('model approval version does not match the run-record contract version');
   if (!SHA256.test(approval?.revision ?? '') || sourceHash !== approval.revision) {
     findings.push('approved contract source is missing, changed or stale; reopen modeling');
   }

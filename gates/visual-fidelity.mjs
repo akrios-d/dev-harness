@@ -94,9 +94,9 @@ export function checkVisualFidelityEvidence(record) {
   if (entry?.status === 'not-applicable') {
     if (!text(entry?.reason)) findings.push('visualFidelity not-applicable needs the reason (no UI or no approved reference); the reviewer must confirm it');
   } else {
-    if (!text(entry?.reference)) findings.push('reference the approved US screenshot used as the layout reference');
+    if (!text(entry?.reference)) findings.push('reference the approved change screenshot used as the layout reference');
     if (!text(entry?.report)) findings.push('reference the visual report (layout diff and axe results)');
-    if (!Array.isArray(entry?.screens) || !entry.screens.length) findings.push('list the US screens (visualFidelity.screens) the report must cover');
+    if (!Array.isArray(entry?.screens) || !entry.screens.length) findings.push('list the change screens (visualFidelity.screens) the report must cover');
   }
   if (entry?.status === 'partial') {
     const accepted = Array.isArray(entry.acceptedDiffs) ? entry.acceptedDiffs : [];

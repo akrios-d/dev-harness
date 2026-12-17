@@ -28,7 +28,7 @@ export function runMetrics(report) {
 
 function cohort(report) {
   if (!report.benchmark) return null;
-  return JSON.stringify([report.repo, report.changeId, report.changeId ? null : report.userStory, report.contractVersion, report.benchmark]);
+  return JSON.stringify([report.repo, report.change, report.contractVersion, report.benchmark]);
 }
 
 export function compareReports(before, after, baseline = null) {

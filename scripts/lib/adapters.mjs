@@ -4,12 +4,12 @@ import { join } from 'node:path';
 const where = (mode) => (mode === 'backend' ? 'the backend repo (openapi/ and docs/)' : 'the contracts repo');
 
 const roles = (mode) => ({
-  lead: 'Orchestrate one US end to end. Never write product code.',
-  designer: 'Decompose an approved US and prepare an interface-change proposal for backend modeling. Never implement product code.',
+  lead: 'Orchestrate one OpenSpec change end to end. Never write product code.',
+  designer: 'Decompose an approved OpenSpec change and prepare an interface-change proposal for backend modeling. Never implement product code.',
   analyst: `Produce the model (OpenAPI, functional design, ADR) in ${where(mode)}.`,
   architect: `Write architecture documents and ADRs (Markdown + Mermaid) in ${where(mode)}.`,
-  backend: 'Implement the US in the Java Modulith backend.',
-  frontend: 'Implement the US in the Angular frontend with the generated client.',
+  backend: 'Implement the OpenSpec change in the Java Modulith backend.',
+  frontend: 'Implement the OpenSpec change in the Angular frontend with the generated client.',
   reviewer: 'Review the work read-only, from a context different from the author.',
   delivery: 'Prepare commit message, PR description and Jira update text. Never merge.',
 });
@@ -19,10 +19,10 @@ const stackBrief = { java: 'backend', angular: 'frontend' };
 function governanceProtocol(harness) {
   return [
     `Follow ${harness}/docs/governed-workflow.md for the shared governance tools.`,
-    `Keep the run-record at private/harness-runs/<US-id>.json (Git-ignored, mode 0600). Before model or product edits, record the US/readiness sources and run: node ${harness}/scripts/readiness-score.mjs evaluate --root . --record <record> --us <US.md> --assessment private/readiness/<US-id>.json. A score never approves a US.`,
-    `Start execution telemetry and capture the change baseline before edits: node ${harness}/scripts/execution-telemetry.mjs start --root . --record <record> --run <run-id>; node ${harness}/scripts/change-guard.mjs snapshot --root . --record <record> --run <run-id>. Use only approved, US-linked sources with task-context prepare.`,
+    `Keep the run-record at private/harness-runs/<change>.json (Git-ignored, mode 0600). Before model or product edits, record the readiness sources and run: node ${harness}/scripts/readiness-score.mjs evaluate --root . --record <record> --change <change> --openspec openspec --assessment private/readiness/<change>.json. A score never approves a change; the AS IS baseline (openspec/baseline-approvals.json) and each TO BE requirement (changes/<change>/approvals.json) need their own human approval.`,
+    `Start execution telemetry and capture the change baseline before edits: node ${harness}/scripts/execution-telemetry.mjs start --root . --record <record> --run <run-id>; node ${harness}/scripts/change-guard.mjs snapshot --root . --record <record> --run <run-id>. Use only approved, change-linked sources with task-context prepare.`,
     `Prepare approved references only: node ${harness}/scripts/task-context.mjs prepare --root . --record <record> --run <run-id>. Capture sanitized test evidence with node ${harness}/scripts/evidence.mjs capture; see the guide for evidence kinds and required fields.`,
-    `Before advancing, run: node ${harness}/scripts/next.mjs <US-id> --contracts <contracts-path> --record <record> --run <run-id>. Stop on any blocker; never bypass human approval, current evidence or same-revision Java/TypeScript generation.`,
+    `Before advancing, run: node ${harness}/scripts/next.mjs <change> --openspec <openspec-dir> --contracts <contracts-path> --record <record> --run <run-id>. Stop on any blocker; never bypass human approval, current evidence or same-revision Java/TypeScript generation.`,
     `Record decision/correction/intervention events without prompts and check with node ${harness}/scripts/change-guard.mjs check --root . --record <record> --run <run-id> after work. Unexpected changes pause; never revert automatically. Close and report the run; import only real usage within the closed window; absent usage is unavailable, not zero.`,
   ].join('\n');
 }
@@ -58,7 +58,7 @@ export function devinPrompt(harness, stack, mode = 'backend') {
   return [
     `Read ${harness}/POLICY.md and ${harness}/core/briefs/lead.md, then ${harness}/core/briefs/${stackBrief[stack]}.md.`,
     governanceProtocol(harness),
-    'Work on <US-id> in this repo only. Run readiness first; stop on no-go.',
+    'Work on <change> in this repo only. Run readiness first; stop on no-go.',
     'Mandatory for implementation: read .github/skills/coding-guidelines/SKILL.md and record conformity evidence in the handoff/run-record.',
     'Client rules: read the documents listed under Client rules in the task-context manifest (.github/skills/client-rules/SKILL.md); they outrank generic best practices, never security, privacy or backend business-rule ownership.',
     'Mandatory when a commit is authorized: read .github/skills/conventional-commit/SKILL.md. This does not authorize commits or pushes.',
@@ -71,12 +71,12 @@ export function devinPrompt(harness, stack, mode = 'backend') {
     ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
     ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
     ...(stack === 'java' ? ['Spring configuration ALWAYS uses application.yaml and application-<profile>.yaml, never application*.properties or .yml. Run spring-config-yaml and record passing springConfigYaml status/evidence before review/delivery.'] : []),
-    `Ask the driver for the next step: node ${harness}/scripts/next.mjs <US-id> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
+    `Ask the driver for the next step: node ${harness}/scripts/next.mjs <change> --openspec <openspec-dir> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
     ...(backend
       ? ['Contract mode: backend-owned. OpenAPI lives in <backend-repo>/openapi; Maven (`./mvnw generate-sources`) generates the Java DTOs and the @team/contracts TypeScript package (needs node/npm; -Dcontracts.ts.skip=true skips it). Never edit generated code.']
-      : ['Pin to the contract version stated in the US.']),
+      : ['Pin to the approved contract version recorded in the run-record (OpenAPI info.version).']),
     'Run `node .harness/gates.mjs --record <run-record.json>` before review. Do not commit, push or merge.',
-    'Keep the run-record in Git-ignored private/harness-runs/<US-id>.json with mode 0600; write Jira update text (level 1) separately.',
+    'Keep the run-record in Git-ignored private/harness-runs/<change>.json with mode 0600; write Jira update text (level 1) separately.',
     '',
   ].join('\n');
 }

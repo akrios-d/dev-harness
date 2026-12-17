@@ -20,7 +20,7 @@ const USAGE = `Usage:
   node scripts/execution-telemetry.mjs compare --root <repo> --record <run-record.json> --run <run-id> (--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>) [--format markdown|json]
   node scripts/execution-telemetry.mjs history --root <repo>
 
-Run-record: requires us in US-* format and repo=backend|frontend|contracts; accepts changeId for OpenSpec runs.
+Run-record: requires an OpenSpec change id (or legacy us) and repo=backend|frontend|contracts.
 Required event fields: stage-start/end need --stage and --activity; stage-end, agent-end and gate-end need --outcome; agent-start/end also need --agent and --activity; gate-start/end need --gate and --activity; gate/gate-end need --status; correction needs --cycle.
 Events: run-end, stage-start/end, agent-start/end, gate-start/end, decision, gate, correction, human-intervention.
 Run-end optionally records --outcome PASS|PARTIAL|FAIL|BLOCKED for advisory history, not approval.

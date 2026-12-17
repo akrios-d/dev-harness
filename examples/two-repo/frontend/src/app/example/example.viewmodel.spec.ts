@@ -9,7 +9,7 @@ function setup() {
 }
 
 describe('ExampleViewModel', () => {
-  // US-EXAMPLE/AC-01
+  // example/read-an-example/existing-id
   it('starts loading and exposes the example on success', () => {
     const { vm, http } = setup();
     vm.load('1');
@@ -19,7 +19,7 @@ describe('ExampleViewModel', () => {
     expect(vm.example()?.name).toBe('First example');
   });
 
-  // US-EXAMPLE/AC-02
+  // example/read-an-example/unknown-id
   it('maps 404 to notFound', () => {
     const { vm, http } = setup();
     vm.load('x');

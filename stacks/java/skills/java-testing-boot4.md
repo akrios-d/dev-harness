@@ -15,7 +15,7 @@ description: Write and review tests for a Java 21 / Spring Boot 4 / Spring Modul
 ## Rules
 - Boot 4: use `@MockitoBean` / `@MockitoSpyBean` (not `@MockBean`); Jackson 3 (`tools.jackson`) types in test helpers.
 - One behaviour per test; names like `shouldRejectOrderWithoutItems`.
-- Tag every test with the US and AC: `@Tag("US-012/AC-03")` or a comment `US-012/AC-03`. The `ac-coverage` gate fails if an AC has no test.
+- Tag every test with its OpenSpec scenario ref: `@Tag("orders/create-order/happy-path")` or a comment `orders/create-order/happy-path`. The `ac-coverage` gate fails if a scenario has no test.
 - Error paths are tested, not only the happy path.
 - Real databases through Testcontainers when persistence matters; no H2 as a stand-in for the production DB, no `Thread.sleep`, no unexplained `@Disabled`.
 - Never skip tests or hooks to make a gate green.

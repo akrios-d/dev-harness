@@ -1,4 +1,4 @@
-// Pure decision logic: given the US text and the run-record, say what happens next.
+// Pure decision logic: given the loaded OpenSpec change and the run-record, say what happens next.
 import { checkCodingGuidelines } from '../../gates/coding-guidelines.mjs';
 import { checkSecurityReview } from '../../gates/security-review.mjs';
 import { checkFrontendBusinessRulesEvidence } from '../../gates/frontend-business-rules.mjs';
@@ -12,39 +12,30 @@ import { verifyContractRelease, verifyEvidenceArtifacts, verifyReviewFindings } 
 import { verifyReadinessScore, verifyStoryApproval } from './readiness-score.mjs';
 import { checkChanges } from './change-guard.mjs';
 
-const field = (text, name) => {
-  const m = text.match(new RegExp(`^- ${name}:\\s*\`?([^\`\\n]*)\`?\\s*$`, 'mi'));
-  return m ? m[1].trim() : '';
-};
-
-export function parseUs(text) {
-  const acs = [...text.matchAll(/^- (AC-\d+):\s*(\S.*)$/gm)].map((m) => ({ id: m[1], text: m[2] }));
-  return {
-    module: field(text, 'Module'),
-    impact: field(text, 'Contract impact').toLowerCase(),
-    contractVersion: field(text, 'Contract version'),
-    readiness: field(text, 'Readiness').toLowerCase(),
-    acs,
-  };
-}
-
-export function readiness(us) {
+// A story is the loaded OpenSpec change (see openspec.mjs loadChange): { id, path, sha256, module, impact, readiness, acs, blockers }.
+export function readiness(story) {
   const blockers = [];
-  if (!us.module || us.module.startsWith('<')) blockers.push('Module is not named');
-  if (!['new', 'changed', 'none'].includes(us.impact)) blockers.push('Contract impact must be new, changed or none');
-  if (us.readiness === 'blocked') blockers.push('Story is blocked (see Blockers section)');
-  if (us.acs.length === 0) blockers.push('No acceptance criteria (AC-nn: text)');
+  if (!story.module || story.module.startsWith('<')) blockers.push('Module is not named');
+  if (!['new', 'changed', 'none'].includes(story.impact)) blockers.push('Contract impact must be new, changed or none');
+  if (story.readiness === 'blocked') blockers.push('Change is blocked (see blockers)', ...(story.blockers ?? []));
+  if (story.acs.length === 0) blockers.push('No acceptance criteria (scenarios in ADDED/MODIFIED requirements)');
   return { go: blockers.length === 0, blockers };
 }
 
 const isVersion = (v) => /^\d+\.\d+\.\d+$/.test(v) && v !== '0.0.0';
 
 export function decide({
-  usText, runRecord, contractsMode = 'repo', evidenceValidation = null, reviewProofValidation = null,
-  root = null, usPath = null, runId = null, usRepository = runRecord?.userStoryRepository ?? runRecord?.repo,
+  story, runRecord, contractsMode = 'repo', evidenceValidation = null, reviewProofValidation = null,
+  root = null, runId = null, changeRepository = runRecord?.changeRepository ?? runRecord?.userStoryRepository ?? runRecord?.repo,
+  contractVersion = runRecord?.contractVersion ?? '',
 }) {
-  if (!usText) return { step: 'blocked', role: 'human', reason: 'US file not found in contracts/functional' };
-  const us = parseUs(usText);
+  if (story?.status === 'archived') return { step: 'archived', role: 'human', reason: 'Change is archived; run `intake --verify-archive` (verify-only: the approved AS IS baseline is never edited or merged by the harness).' };
+  if (!story || story.status !== 'active') return { step: 'blocked', role: 'human', reason: `OpenSpec change not found or invalid${story?.errors?.length ? `: ${story.errors.join('; ')}` : ''}` };
+  if (story.baselineBlockers?.length) {
+    return { step: 'baseline', role: 'human', status: 'pending', reason: 'The AS IS baseline of every affected capability must be human-approved and hash-fresh before any TO BE work; a TO BE approval never replaces it.', blockers: story.baselineBlockers };
+  }
+  const us = { ...story, contractVersion };
+  const usPath = story.path;
   const r = readiness(us);
   if (!r.go) return { step: 'readiness', role: 'lead', status: 'no-go', blockers: r.blockers };
   if (runRecord && root) {
@@ -66,7 +57,7 @@ export function decide({
     if (!runRecord) {
       return { step: 'readiness-score', role: 'lead', status: 'pending', reason: 'Create a run-record and evaluate the evidence-linked readiness checklist before implementation.' };
     }
-    const score = verifyReadinessScore({ root, record: runRecord, usText, usPath, usRepository });
+    const score = verifyReadinessScore({ root, record: runRecord, story, changeRepository });
     if (!score.ok) {
       const missing = score.findings.includes('readiness assessment has not been evaluated');
       return {
@@ -81,7 +72,7 @@ export function decide({
     if (score.score.threshold === 'refinement-required') {
       return { step: 'refinement', role: 'agent|human', status: 'pending', score: score.score.score, reason: 'Readiness score is 50 to below 85; AI may organize gaps and questions, then a human must decide and approve changes.', blockers: score.score.findings };
     }
-    const approval = verifyStoryApproval({ root, record: runRecord, usText, usPath, usRepository });
+    const approval = verifyStoryApproval({ root, record: runRecord, story, changeRepository });
     if (!approval.ok) {
       return { step: 'approval', role: 'human', status: 'pending', reason: approval.reason, blockers: approval.findings };
     }

@@ -12,37 +12,37 @@ or the existing `.harness/gates.mjs` launcher.
 
 ```sh
 node <harness>/scripts/execution-telemetry.mjs start \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --benchmark sample-benchmark
 
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --kind stage-start --stage implementation --activity implementation
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --kind agent-start --stage implementation --agent backend --activity backend-1
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --kind agent-end --stage implementation --agent backend --activity backend-1 --outcome complete
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --kind stage-end --stage implementation --activity implementation --outcome complete
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --kind run-end --outcome PASS
 
 node <harness>/scripts/execution-telemetry.mjs import-copilot-otel \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --file /path/to/copilot-otel.jsonl
 node <harness>/scripts/execution-telemetry.mjs import-normalized \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01 \
   --file /path/to/assistant-usage.json
 node <harness>/scripts/execution-telemetry.mjs report \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/orders-flow.json --run run-2026-01-01
 ```
 
 The run-record must be untracked and Git-ignored beneath `private/` (recommended:
-`private/harness-runs/<US-id>.json`) and restrict it to mode `0600`; it contains
+`private/harness-runs/<change>.json`) and restrict it to mode `0600`; it contains
 approval and evidence metadata even though detailed event data is separate. Move
 legacy records stored outside `private/` there before passing them to this CLI.
 
@@ -55,16 +55,16 @@ require `--outcome`. `agent-start/end` additionally require `--agent`.
 `--status`, and `gate-end` requires `--outcome`. Corrections require an explicit
 positive `--cycle`; interventions are recorded as human actions, never as
 approvals. Optional `--note` is a short sanitized summary, not a prompt or
-transcript. The run-record requires `us` in `US-*` form and `repo` equal to
-`backend`, `frontend`, or `contracts`. For an OpenSpec run, set `changeId` to
-the exact kebab-case change directory name in the run-record before starting.
+transcript. The run-record requires `repo` equal to `backend`, `frontend`, or
+`contracts`. Set `change` to the exact OpenSpec change directory name before
+starting. Telemetry still accepts legacy run-records identified by `us`.
 Keep that value stable; start a separate run-record when switching from a
 legacy US-only record to an OpenSpec change. `run-end --outcome` accepts
 `PASS`, `PARTIAL`, `FAIL`, or `BLOCKED`; an omitted outcome stays unavailable.
 Closing a run or recording an outcome never changes a gate or approval.
 
 The telemetry JSON is created only under
-`private/harness-telemetry/change-<changeId>/<run-id>.json`, or under
+`private/harness-telemetry/<change>/<run-id>.json`, or under
 `private/harness-telemetry/<US>/<run-id>.json` for legacy runs. Writes fail if
 Git does not ignore an output, if it is tracked, if a path component is a symlink, if the record identity
 changes, or if the run has invalid/open activities. Only a pointer and run

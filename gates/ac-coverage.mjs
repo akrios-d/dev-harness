@@ -1,9 +1,11 @@
 import { join } from 'node:path';
 import { walk, read } from './lib.mjs';
+import { loadChange } from '../scripts/lib/openspec.mjs';
 
-// Every AC id declared in the US must appear in at least one test file.
-export function checkAcCoverage(root, usFile) {
-  const acs = [...new Set(read(usFile).match(/\bAC-\d+\b/g) ?? [])];
+// Every acceptance criterion of the OpenSpec change (scenario ref `<capability>/<requirement>/<scenario>`) must appear
+// in at least one test file.
+export function checkAcCoverage(root, acIds) {
+  const acs = [...new Set(acIds)];
   const tests = [
     ...walk(join(root, 'src'), ['.java', '.spec.ts', '.test.ts']),
   ].filter((f) => /Test|\.spec\.|\.test\./.test(f));
@@ -13,9 +15,11 @@ export function checkAcCoverage(root, usFile) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const us = process.argv[2];
-  if (!us) { console.error('usage: ac-coverage.mjs <path-to-US.md>'); process.exit(2); }
-  const r = checkAcCoverage(process.cwd(), us);
+  const [openspec, change] = process.argv.slice(2);
+  if (!openspec || !change) { console.error('usage: ac-coverage.mjs <openspec-dir> <change>'); process.exit(2); }
+  const c = loadChange({ root: openspec, change });
+  if (c.status !== 'active') { console.error(`FAIL: change ${change} is ${c.status}`); process.exit(1); }
+  const r = checkAcCoverage(process.cwd(), c.acs.map((x) => x.id));
   console.log(r.ok ? `PASS ac-coverage (${r.total} ACs)` : `FAIL\n${r.findings.join('\n')}`);
   process.exit(r.ok ? 0 : 1);
 }
