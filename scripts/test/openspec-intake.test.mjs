@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, renameSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -55,11 +55,11 @@ function project({ stable = STABLE, delta = DELTA } = {}) {
 const stableHashes = (root) => parseSpecDoc(readFileSync(join(root, 'specs/auth/spec.md'), 'utf8'), 'x', 'stable').items;
 const asIs = (root, extra = {}) => w(join(root, 'baseline-approvals.json'), JSON.stringify({ approvals: stableHashes(root).map((r) => ({
   kind: 'as-is', ref: `auth/${r.slug}`, sha256: r.hash, role: 'PO', approvedBy: 'jane.po', ...ev(root, 'ticket-1'), ...extra })) }));
-const toBe = (root, over = {}) => {
+const toBe = (root, over = {}, impact = 'new') => {
   const c = loadChange({ root, change: 'magic' });
   w(join(root, 'changes/magic/approvals.json'), JSON.stringify({
     approvals: c.requirements.map((r) => ({ kind: 'to-be', ref: r.ref, sha256: r.hash, approvedBy: 'sam.ba', ...ev(root, 'ticket-2'), derivedFrom: ['auth/password-sign-in'], ...over })),
-    contractImpact: { value: 'new', approvedBy: 'sam.ba', ...ev(root, 'ticket-2') },
+    contractImpact: { value: impact, approvedBy: 'sam.ba', ...ev(root, 'ticket-2') },
   }));
 };
 
@@ -127,7 +127,7 @@ test('approved AS IS is immutable: edits, additions and removals are detected by
   const spec = join(root, 'specs/auth/spec.md');
   writeFileSync(spec, STABLE.replace('sign in.', 'sign in or reset.'));
   assert.match(verifyBaseline({ root }).findings.join('\n'), /immutable/);
-  assert.match(loadChange({ root, change: 'magic' }).baselineBlockers.join('\n'), /stale/);
+  assert.match(loadChange({ root, change: 'magic' }).baselineBlockers.join('\n'), /modified after approval/);
   writeFileSync(spec, `${STABLE}\n### Requirement: Merged\nThe system SHALL be merged.\n\n#### Scenario: S\n- **WHEN** a\n- **THEN** b\n`);
   assert.match(verifyBaseline({ root }).findings.join('\n'), /not approved AS IS/);
   writeFileSync(spec, '# auth\n\n## Requirements\n\n### Requirement: Other\nThe system SHALL other.\n\n#### Scenario: S\n- **WHEN** a\n- **THEN** b\n');
@@ -289,6 +289,74 @@ test('real OpenSpec CLI: validate --strict, archive --skip-specs leaves AS IS in
   assert.equal(a.status, 0, a.stdout + a.stderr);
   assert.equal(hashTree(join(root, 'specs')), before, 'archive --skip-specs must not touch openspec/specs');
   assert.equal(existsSync(join(root, 'changes/magic')), false);
+  for (const flags of [['--verify-baseline'], ['--verify-archive', 'magic']]) {
+    const r = spawnSync('node', [CLI, '--openspec', root, ...flags], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+});
+
+const REMOVED_ONLY = `## REMOVED Requirements
+
+### Requirement: Password sign in
+**Reason**: Replaced by passwordless sign in.
+**Migration**: Use magic links.
+`;
+const longStable = () => STABLE.replace('Legacy sign in (AS IS).', 'Legacy password sign in behaviour of the current system, recorded as the approved AS IS baseline.');
+const removedProject = () => {
+  const p = project({ stable: longStable(), delta: REMOVED_ONLY });
+  w(join(p.root, 'changes/magic/proposal.md'), '## Why\nPasswords are retired.\n\n## What Changes\n- Remove password sign in.\n');
+  return p;
+};
+
+test('REMOVED-only change: needs its own TO BE approval, requires the requirement in AS IS, never edits AS IS', () => {
+  const { root } = removedProject();
+  asIs(root);
+  const before = readFileSync(join(root, 'specs/auth/spec.md'), 'utf8');
+  let c = loadChange({ root, change: 'magic' });
+  assert.deepEqual(c.errors, []);
+  assert.equal(c.readiness, 'blocked');
+  assert.match(c.blockers.join('\n'), /REMOVED requirement auth\/password-sign-in not approved TO BE/);
+  toBe(root, {}, 'changed');
+  c = loadChange({ root, change: 'magic' });
+  assert.equal(c.readiness, 'approved', c.blockers.join('\n'));
+  assert.equal(c.impact, 'changed');
+  assert.equal(readFileSync(join(root, 'specs/auth/spec.md'), 'utf8'), before);
+  const r = spawnSync('node', [CLI, '--openspec', root, '--change', 'magic'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  // removing something that is not in the AS IS is rejected
+  w(join(root, 'changes/magic/specs/auth/spec.md'), REMOVED_ONLY.replace('Password sign in', 'Ghost'));
+  assert.match(loadChange({ root, change: 'magic' }).blockers.join('\n'), /REMOVED requirement "Ghost" does not exist in the stable spec/);
+});
+
+test('.openspec.yaml is read tolerantly, validated, and never approves anything', () => {
+  const { root } = project();
+  asIs(root); toBe(root);
+  w(join(root, 'changes/magic/.openspec.yaml'), '# meta\nschema: spec-driven\ncreated: 2026-01-02  # day\nreadiness: approved\n  nested: ignored\n');
+  let c = loadChange({ root, change: 'magic' });
+  assert.deepEqual({ schema: c.metadata.schema, created: c.metadata.created }, { schema: 'spec-driven', created: '2026-01-02' });
+  assert.equal(c.metadata.warnings.length, 1);
+  assert.equal(c.readiness, 'approved');
+  assert.match(renderReport(c).text, /schema=spec-driven created=2026-01-02/);
+  w(join(root, 'changes/magic/.openspec.yaml'), 'schema: Bad Name\ncreated: yesterday\n');
+  c = loadChange({ root, change: 'magic' });
+  assert.equal(c.readiness, 'blocked');
+  assert.match(c.blockers.join('\n'), /schema must be[\s\S]*created must be YYYY-MM-DD/);
+  rmSync(join(root, 'changes/magic/approvals.json'));
+  w(join(root, 'changes/magic/.openspec.yaml'), 'schema: spec-driven\nstatus: approved\n');
+  assert.equal(loadChange({ root, change: 'magic' }).readiness, 'blocked');
+});
+
+test('real OpenSpec CLI: REMOVED-only change validates, archives with --skip-specs and verifies', { skip: !cliOk && !process.env.CI && `pinned OpenSpec CLI ${OPENSPEC} unavailable (offline); set CI=1 to make this fail instead` }, () => {
+  assert.ok(cliOk, `pinned OpenSpec CLI ${OPENSPEC} could not run: ${cliProbe.stderr || cliProbe.error}`);
+  const { dir, root } = removedProject();
+  w(join(root, 'changes/magic/.openspec.yaml'), 'schema: spec-driven\ncreated: 2026-01-02\n');
+  asIs(root); toBe(root, {}, 'changed');
+  const v = osCli(dir, 'validate', '--all', '--strict');
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  const before = hashTree(join(root, 'specs'));
+  const a = osCli(dir, 'archive', 'magic', '--skip-specs', '-y');
+  assert.equal(a.status, 0, a.stdout + a.stderr);
+  assert.equal(hashTree(join(root, 'specs')), before);
   for (const flags of [['--verify-baseline'], ['--verify-archive', 'magic']]) {
     const r = spawnSync('node', [CLI, '--openspec', root, ...flags], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);

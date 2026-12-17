@@ -174,6 +174,29 @@ function evidenceError(repoRoot, a, label) {
   return null;
 }
 
+// Limited, tolerant reader for the change's .openspec.yaml (flat `key: value` lines only; no YAML dependency). Metadata is
+// informational context: it is never an approval and never a source of behaviour.
+function readChangeMeta(cdir, change, errors) {
+  const f = join(cdir, '.openspec.yaml');
+  const out = { exists: false, schema: null, created: null, warnings: [] };
+  if (!lexists(f)) return out;
+  out.exists = true;
+  let raw;
+  try { raw = readRegular(f); } catch (e) { errors.push(`changes/${change}/.openspec.yaml: ${e.message}`); return out; }
+  norm(raw).split('\n').forEach((line, i) => {
+    if (!line.trim() || /^\s*#/.test(line) || /^---\s*$/.test(line)) return;
+    const m = line.match(/^([A-Za-z][\w-]*):\s*(.*?)\s*(?:\s#.*)?$/);
+    if (!m) { out.warnings.push(`.openspec.yaml:${i + 1}: unsupported line ignored (only flat "key: value" is read)`); return; }
+    const v = m[2].replace(/^(["'])(.*)\1$/, '$2');
+    if (m[1] === 'schema') {
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(v)) errors.push(`changes/${change}/.openspec.yaml:${i + 1}: schema must be a lowercase name, got "${v}"`); else out.schema = v;
+    } else if (m[1] === 'created') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) errors.push(`changes/${change}/.openspec.yaml:${i + 1}: created must be YYYY-MM-DD, got "${v}"`); else out.created = v;
+    }
+  });
+  return out;
+}
+
 function readApprovals(cdir, change, errors, repoRoot) {
   const f = join(cdir, 'approvals.json');
   const out = { exists: false, entries: new Map(), contractImpact: null, resolved: {} };
@@ -244,6 +267,7 @@ export function loadChange({ root, change }) {
   const caps = listDirs(join(cdir, 'specs')).filter((c) => lexists(join(cdir, 'specs', c, 'spec.md')));
   if (caps.length === 0) errors.push(`changes/${change}/specs/<capability>/spec.md not found: a change needs at least one delta spec`);
   const approvals = readApprovals(cdir, change, errors, dirname(resolve(root)));
+  const metadata = readChangeMeta(cdir, change, errors);
   const items = [];
   const renames = [];
   const canonical = [];
@@ -277,7 +301,7 @@ export function loadChange({ root, change }) {
       const ref = `${cap}/${r.slug}`;
       const a = baselineApprovals.get(ref);
       if (!a) baselineBlockers.push(`AS IS baseline ${ref} not approved: add {"kind":"as-is","ref":"${ref}","sha256":"${r.hash}","role":"PO|BA","approvedBy":"<identity>","evidenceRef":"<ref>"} to openspec/baseline-approvals.json`);
-      else if (a.sha256 !== r.hash) baselineBlockers.push(`AS IS approval of ${ref} is stale (stable spec changed; current sha256 ${r.hash})`);
+      else if (a.sha256 !== r.hash) baselineBlockers.push(`approved AS IS requirement ${ref} was modified after approval (now sha256 ${r.hash}); the approved baseline is frozen, restore the approved content`);
     }
   }
   for (const [ref] of baselineApprovals) {
@@ -319,7 +343,7 @@ export function loadChange({ root, change }) {
   const ci = approvals.contractImpact;
   if (!ci) blockers.push(`contract impact not confirmed by a human: add "contractImpact": {"value":"${impact}","approvedBy":"<human>","evidenceRef":"<ref>"} to approvals.json`);
   else if (ci.value !== impact && !ci.overrideReason?.trim?.()) blockers.push(`confirmed contract impact "${ci.value}" differs from the one derived from the deltas ("${impact}"); correct it or add overrideReason`);
-  if (acs.length === 0) blockers.push('no scenarios in ADDED/MODIFIED requirements (acceptance criteria are scenarios)');
+  if (acs.length === 0 && !approvable.some((x) => x.kind === 'REMOVED' || x.kind === 'RENAMED')) blockers.push('no scenarios in ADDED/MODIFIED requirements (acceptance criteria are scenarios)');
   const others = listDirs(join(root, 'changes')).filter((c) => c !== 'archive' && c !== change)
     .flatMap((c) => listDirs(join(root, 'changes', c, 'specs')).filter((cap) => caps.includes(cap)).map((cap) => `${c} (${cap})`));
   for (const o of others) blockers.push(`another active change touches the same capability: ${o}; archive or discard one before this is ready`);
@@ -329,7 +353,7 @@ export function loadChange({ root, change }) {
   return {
     status: 'active', id: change, path: `openspec/changes/${change}`, sha256: sha(text), text,
     module: caps.join(', '), impact, derivedImpact: impact, acs,
-    baselineBlockers, readiness: blockers.length || baselineBlockers.length ? 'blocked' : 'approved', blockers, errors, requirements: approvable, gaps,
+    baselineBlockers, readiness: blockers.length || baselineBlockers.length ? 'blocked' : 'approved', blockers, errors, requirements: approvable, gaps, metadata,
     context: ['proposal.md', 'design.md', 'tasks.md'].filter((f) => lexists(join(cdir, f))),
   };
 }
@@ -341,7 +365,8 @@ export function renderReport(c) {
     '# Intake report', '',
     `change: ${c.id} | readiness: ${c.readiness} | module: ${c.module} | derived contract impact: ${c.impact} | scenarios: ${c.acs.length}`,
     `fingerprint (sha256 of the normalized delta specs): ${c.sha256}`,
-    `context (not behaviour, not approval): ${c.context.join(', ') || '(none)'}`, '',
+    `context (not behaviour, not approval): ${c.context.join(', ') || '(none)'}`,
+    `metadata (.openspec.yaml, informational only): ${c.metadata?.exists ? `schema=${c.metadata.schema ?? '(none)'} created=${c.metadata.created ?? '(none)'}` : '(none)'}${c.metadata?.warnings?.length ? ` | ${c.metadata.warnings.join('; ')}` : ''}`, '',
     'Source of behaviour: delta specs of this change (TO BE). Approvals in approvals.json authorise implementation of these requirements only; they are not an AS IS approval.', '',
     '```', ...lines, '```', '',
     '## AS IS baseline (must be approved before any TO BE work)', '', ...(c.baselineBlockers.length ? c.baselineBlockers.map((b) => `- ${b}`) : ['- approved and fresh']), '',
@@ -374,7 +399,7 @@ export function verifyBaseline({ root }) {
 
 // Verify-only archive check. The approved AS IS baseline is immutable: the harness never merges or edits
 // openspec/specs/**, and nothing here assumes that archiving updated the stable specs (how an implemented TO BE becomes
-// the next baseline is an open decision). It checks that the archived change still carries a TO BE approval matching each
+// nothing here promotes it to a new AS IS). It checks that the archived change still carries a TO BE approval matching each
 // archived requirement and that the AS IS baseline of its capabilities is still approved and unchanged. Never approves.
 export function verifyArchive({ root, change }) {
   const findings = [];
