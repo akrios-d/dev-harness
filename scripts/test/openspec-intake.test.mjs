@@ -260,3 +260,37 @@ test('run identity is change-centric and still reads legacy userStory telemetry'
   assert.deepEqual(runIdentity({ change: { change: 'c1', repo: 'r', contractVersion: '1' } }), { change: 'c1', repo: 'r', contractVersion: '1' });
   assert.equal(runIdentity({ userStory: { us: 'US-1', repo: 'r', contractVersion: '1' } }).change, 'US-1');
 });
+
+// Real OpenSpec CLI, version pinned. Fails in CI when the CLI cannot be fetched; skipped explicitly elsewhere (offline).
+const OPENSPEC = '@fission-ai/openspec@2.4.1';
+const osCli = (cwd, ...a) => spawnSync('npx', ['-y', OPENSPEC, ...a], { cwd, encoding: 'utf8', env: { ...process.env, OPENSPEC_TELEMETRY: '0', NO_COLOR: '1' } });
+const cliProbe = osCli(tmpdir(), '--version');
+const cliOk = cliProbe.status === 0 && cliProbe.stdout.includes('2.4.1');
+const hashTree = (dir) => {
+  const out = [];
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+    const f = join(d, e.name);
+    if (e.isDirectory()) walk(f); else out.push(`${f.slice(dir.length)}:${createHash('sha256').update(readFileSync(f)).digest('hex')}`);
+  } };
+  walk(dir); return out.join('\n');
+};
+
+test('real OpenSpec CLI: validate --strict, archive --skip-specs leaves AS IS intact, harness verifies', { skip: !cliOk && !process.env.CI && `pinned OpenSpec CLI ${OPENSPEC} unavailable (offline); set CI=1 to make this fail instead` }, () => {
+  assert.ok(cliOk, `pinned OpenSpec CLI ${OPENSPEC} could not run: ${cliProbe.stderr || cliProbe.error}`);
+  const { dir, root } = project({ stable: STABLE.replace('Legacy sign in (AS IS).', 'Legacy password sign in behaviour of the current system, recorded as the approved AS IS baseline.') });
+  w(join(root, 'changes/magic/proposal.md'), '## Why\nUsers want passwordless sign in.\n\n## What Changes\n- Add magic link sign in.\n');
+  asIs(root); toBe(root);
+  const v = osCli(dir, 'validate', '--all', '--strict');
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  assert.equal(spawnSync('node', [CLI, '--openspec', root, '--verify-baseline'], { encoding: 'utf8' }).status, 0);
+  const before = hashTree(join(root, 'specs'));
+  assert.ok(before.length > 0);
+  const a = osCli(dir, 'archive', 'magic', '--skip-specs', '-y');
+  assert.equal(a.status, 0, a.stdout + a.stderr);
+  assert.equal(hashTree(join(root, 'specs')), before, 'archive --skip-specs must not touch openspec/specs');
+  assert.equal(existsSync(join(root, 'changes/magic')), false);
+  for (const flags of [['--verify-baseline'], ['--verify-archive', 'magic']]) {
+    const r = spawnSync('node', [CLI, '--openspec', root, ...flags], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+});
