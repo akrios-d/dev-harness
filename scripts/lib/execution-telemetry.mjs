@@ -481,11 +481,11 @@ function durations(telemetry, kind, field) {
   }));
 }
 
-export function buildReport({ root = process.cwd(), recordPath, runId, usageFile }) {
+export function buildReport({ root = process.cwd(), recordPath, runId, usageFile, probeDevin }) {
   const base = resolve(root);
   const { relPath, telemetry, metadata } = resolveRun(base, recordPath, runId);
   ensurePrivateDirectories(base, relPath);
-  return projectReport(base, telemetry, metadata, relPath, usageFile);
+  return projectReport(base, telemetry, metadata, relPath, usageFile, probeDevin);
 }
 
 function resolveRun(root, recordPath, runId) {
@@ -537,9 +537,9 @@ export function listReports(root) {
     return runEntries(root).map(({ relPath, telemetry, metadata }) => projectReport(root, telemetry, metadata, relPath));
 }
 
-function projectReport(root, telemetry, { identity, benchmark }, relPath, usageExport) {
+function projectReport(root, telemetry, { identity, benchmark }, relPath, usageExport, probeDevin) {
   const events = telemetry.driver.log;
-  const inputs = loadRunInputs(root, posix.dirname(relPath), telemetry);
+  const inputs = loadRunInputs(root, posix.dirname(relPath), telemetry, probeDevin);
   const usageFile = runSidecar(root, relPath, 'usage.json');
   const imported = existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : null;
   const diagnosticOnly = imported?.imports?.[0]?.source === 'normalized-assistant-usage';
@@ -548,7 +548,9 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath, usageE
   const readNative = !usageExport && (!imported || diagnosticOnly);
   const devinRaw = readNative ? readPrivateInput(root, devinPath) : null;
   const local = inputs.devinRequests.length > 0 ? JSON.stringify(inputs.devinRequests) : null;
-  const raw = usageExport ? readFileSync(usageExport) : readNative ? devinRaw ?? local ?? readPrivateInput(root, USAGE_DROP) : null;
+  const devin = devinRaw != null || !!inputs.devin || inputs.devinConnected || imported?.source === 'devin-local';
+  const raw = usageExport ? readFileSync(usageExport) : readNative ? devinRaw ?? local
+    ?? (devin ? null : readPrivateInput(root, USAGE_DROP)) : null;
   const source = usageExport ? posix.basename(usageExport.replaceAll('\\', '/')) : devinRaw != null ? devinPath
     : local != null ? 'local request metrics' : USAGE_DROP;
   const storedUsage = raw != null ? projectUsage(root, relPath, telemetry, identity, source,
@@ -578,8 +580,8 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath, usageE
   const usage = {
     status: storedUsage.status,
     source: storedUsage.source,
-    tool: devinRaw != null || inputs.devin || storedUsage.source === 'devin-local' ? 'devin' : 'copilot',
-    dropAt: resolve(root, inputs.devin || devinRaw != null ? devinPath : USAGE_DROP),
+    tool: devin ? 'devin' : 'copilot',
+    dropAt: resolve(root, devin ? devinPath : USAGE_DROP),
     missingSource,
     importedCallCount: storedUsage.calls.length,
     reportedCallCount: storedUsage.status === 'reported' ? storedUsage.calls.length : null,

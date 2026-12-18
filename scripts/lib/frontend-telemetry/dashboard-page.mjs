@@ -590,7 +590,7 @@ function render(initial, live, summarize, panels, profile, compare, summaryZip, 
     if (steps.length) add(body,'p','Steps can overlap. Elapsed time counts each moment once. Only tokens linked to a step appear beside it.');
     if (tokens==null) add(body,'p',d.devinStatus==='ambiguous' ?
       'Run devin list --format json in the project. Set HARNESS_DEVIN_SESSIONS for the next driver call to select one session.' :
-      'Token counts come from completed model requests. The live viewer updates when driver calls collect new local Devin samples.');
+      'Token counts come from completed model requests. The live viewer checks local Devin sessions every five seconds.');
     tick();
     markdown.onclick = () => view.markdown(d,analysis);
     cost.replaceChildren();

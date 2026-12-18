@@ -7,12 +7,16 @@ const failure = /^(fail|failed|no-go|blocked|error|interrupted)$/i;
 const agentDisplay = (role) => role === 'lead' ? 'Harness Lead' : role;
 
 function harnessVersion() {
-  try {
-    return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version ?? null;
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return null;
-  }
+  const read = (name) => {
+    try {
+      return readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }
+  };
+  return /^## (\d+\.\d+\.\d+)/m.exec(read('CHANGELOG.md') ?? '')?.[1]
+    ?? JSON.parse(read('package.json') ?? '{}').version ?? '?';
 }
 
 const pairing = {

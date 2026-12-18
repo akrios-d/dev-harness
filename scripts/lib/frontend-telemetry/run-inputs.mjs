@@ -90,7 +90,7 @@ export function dispatchInput(root, dir, item, paths, fingerprints = []) {
     files: [item.briefPath, ...paths, item.file], cited: null };
 }
 
-export function loadRunInputs(root, dir, state) {
+export function loadRunInputs(root, dir, state, probeDevin) {
   const tasks = taskFiles(root, dir);
   const hooks = readAgentEvents(root, dir);
   const calls = callLog(root, dir).filter((c) => timestamp(c?.startedAt) && timestamp(c.at) &&
@@ -154,10 +154,18 @@ export function loadRunInputs(root, dir, state) {
     const list = rounds[id] ?? [];
     rounds[id] = [...list, { n: list.length + 1, ...round }];
   }
+  const pinned = calls.findLast((call) => call.devinAfter?.length)?.devinAfter;
+  const probe = !state.finishedAt ? probeDevin?.(root, pinned, Date.parse(state.createdAt)) : null;
+  const devin = devinCost(calls);
+  const requests = calls.flatMap((call) => Array.isArray(call.devinRequests) ? call.devinRequests : []);
+  if (probe) {
+    if (devin) Object.assign(devin, devinCost([...calls, { devinAfter: probe.samples }]));
+    requests.push(...(probe.requests ?? []));
+  }
   return {
     tasks, windows, rounds, callCount: calls.length || null,
-    devin: devinCost(calls), devinStatus: calls.findLast((call) => call.devinStatus)?.devinStatus,
-    devinRequests: calls.flatMap((call) => Array.isArray(call.devinRequests) ? call.devinRequests : []),
+    devin, devinStatus: probe?.status ?? calls.findLast((call) => call.devinStatus)?.devinStatus,
+    devinConnected: !!probe?.samples?.length, devinRequests: requests,
     dispatchActions: calls.length ? calls.filter((call) => work.includes(call.action.type) && !call.repeated).length : null,
     lastCall: calls.at(-1)?.at,
     pending: calls.findLast(({ action, repeated }) => action?.id && !repeated &&

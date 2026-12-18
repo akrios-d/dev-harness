@@ -424,6 +424,14 @@ test('loopback Devin OTLP accepts selected sessions and persists only sanitized 
     assert.equal(requests[0].attributes['gen_ai.usage.input_tokens'], 30);
     assert.doesNotMatch(JSON.stringify(requests), /private-/);
     assert.deepEqual(devinRequests(after, after.samples, Date.parse(at(0))), []);
+    const common = { root, recordPath, runId };
+    startRun({ ...common, at: at(0) });
+    const stateBefore = readFileSync(join(root, statePath));
+    const probeDevin = () => ({ status: after.status, samples: after.samples, requests });
+    assert.equal(buildTaskLog(buildReport({ ...common, probeDevin })).tokens.total.input, 30);
+    assert.deepEqual(readFileSync(join(root, statePath)), stateBefore);
+    recordEvent({ ...common, at: at(2), kind: 'run-end', outcome: 'PASS' });
+    assert.equal(buildTaskLog(buildReport({ ...common, probeDevin })).tokens.available, false);
   });
   const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ resourceLogs: [{ scopeLogs: [{ logRecords: [request('private-session'), request('different')] }] }] }),

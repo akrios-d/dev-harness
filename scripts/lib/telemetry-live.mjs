@@ -2,10 +2,28 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { buildReport } from './execution-telemetry.mjs';
 import { page } from './frontend-telemetry/dashboard-page.mjs';
+import { detectDevin, devinRequests } from './frontend-telemetry/devin-sampling.mjs';
 import { dashboardData } from './telemetry-task-log.mjs';
 
 export async function serveDashboard(common) {
-  const snapshot = () => ({ ...dashboardData(buildReport(common)), monitor: { project: 'Dev Harness' } });
+  let checkedAt = -Infinity;
+  let checkedCursor;
+  let current;
+  const probeDevin = (root, pinned, start) => {
+    const cursor = JSON.stringify(pinned);
+    if (cursor === checkedCursor && Date.now() - checkedAt < 5000) return current;
+    checkedAt = Date.now();
+    checkedCursor = cursor;
+    try {
+      const probe = detectDevin(root, pinned);
+      current = { status: probe.status, samples: probe.samples, requests: devinRequests(probe, pinned, start) };
+    } catch (error) {
+      console.error(`execution-telemetry: cannot read local Devin counters (${error.code ?? 'invalid data'})`);
+      current = { status: 'unreadable' };
+    }
+    return current;
+  };
+  const snapshot = () => ({ ...dashboardData(buildReport({ ...common, probeDevin })), monitor: { project: 'Dev Harness' } });
   snapshot();
   const route = `/${randomUUID()}/`;
   const server = createServer((req, res) => {

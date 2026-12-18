@@ -22,7 +22,7 @@ export function readScopeDecision(root, event, run, action) {
   if (action !== pending?.action.id || pending.action.type !== 'dispatch') return deny('The selected harness dispatch is not active.');
   const base = realpathSync(root);
   const cwd = resolve(base, event.cwd ?? root);
-  const fields = [cwd, input.path, input.paths, input.file, input.filePath, input.directory,
+  const fields = [cwd, input.path, input.paths, input.file, input.filePath, input.file_path, input.directory,
     input.dir, input.cwd, input.search_path, ...(name?.toLowerCase() === 'glob' ? [input.pattern] : [])].flat();
   for (const field of fields) {
     if (typeof field !== 'string' || !field) continue;

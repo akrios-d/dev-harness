@@ -203,8 +203,7 @@ both complete and incomplete synthetic runs. The check compares all seven
 artifacts, ignoring only the task-log generation timestamp, and exits
 nonzero on differences. Task logs report the real harness version and
 installed skills, so those fields can differ. The dashboard retains Dev
-Harness branding, an offline content security policy, and Devin monitoring
-guidance that matches the actual collector behavior.
+Harness branding and an offline content security policy.
 
 ## Usage and cost semantics
 
@@ -231,8 +230,9 @@ Only hashed IDs and ACU/credit counters are retained. Deltas cover the
 sampled window, not necessarily the complete run. Ambiguous sessions,
 missing samples and counter resets do not produce a delta. Driver calls
 also recover completed local model requests by cursor, retaining measured
-token counts and hashed request IDs. The monitor reads those samples but
-does not poll the SQLite database independently.
+token counts and hashed request IDs. For an open run, the loopback monitor
+checks for newer Devin samples every five seconds. Live samples update the
+preview without writing to the run or its archive.
 
 `import-copilot-otel` reads OTLP JSON (`resourceSpans`) or JSON-lines spans and
 keeps model, timestamp, agent label, explicit `gen_ai.usage.*` counters, and
