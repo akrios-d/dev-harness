@@ -22,7 +22,7 @@ const USAGE = `Usage:
   node scripts/execution-telemetry.mjs report --root <repo> --record <run-record.json> --run <run-id> [--format markdown|json]
   ${TASK_LOG_USAGE}
   node .harness/harness.mjs devin-collector --run <run-id> [--port <port>] [--root <repo>]
-  node scripts/execution-telemetry.mjs dashboard --root <repo> --record <run-record.json> --run <run-id> [--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>]
+  node scripts/execution-telemetry.mjs dashboard --root <repo> --record <run-record.json> --run <run-id>
   node scripts/execution-telemetry.mjs monitor --root <repo> --record <run-record.json> --run <run-id>
   node scripts/execution-telemetry.mjs compare --root <repo> --record <run-record.json> --run <run-id> (--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>) [--format markdown|json]
   node scripts/execution-telemetry.mjs history --root <repo>
@@ -132,7 +132,8 @@ export async function main(argv = process.argv.slice(2)) {
       const report = buildReport(common);
       return printReport(buildTaskLog(report), o.format, (log) => renderTaskLog(log, report.file.replace(/state\.json$/, 'resume-task-log.json')));
     } else if (parsed.command === 'dashboard') {
-      result = publishDashboard(root, buildReport(common), comparisonInputs(common, o));
+      if (o.against || o['against-record'] || o.baseline) throw new Error('use compare for explicit baselines');
+      result = publishDashboard(root, buildReport(common));
     } else if (parsed.command === 'monitor') {
       const { url } = await serveDashboard(common);
       result = { url };

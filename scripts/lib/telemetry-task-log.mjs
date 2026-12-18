@@ -4,6 +4,7 @@ import { profile } from './frontend-telemetry/insights.mjs';
 export { renderLog as renderTaskLog } from './frontend-telemetry/task-log-render.mjs';
 
 const failure = /^(fail|failed|no-go|blocked|error|interrupted)$/i;
+const agentDisplay = (role) => role === 'lead' ? 'Harness Lead' : role;
 
 function harnessVersion() {
   try {
@@ -58,18 +59,19 @@ export function timelineRows(report) {
 }
 
 function tokensFor(usage) {
-  if (!usage.reportedCallCount) return { available: false, source: null, dropAt: usage.dropAt };
+  if (usage.source === 'normalized-assistant-usage') return { available: false, source: null, dropAt: usage.dropAt };
+  if (!usage.reportedCallCount) return { available: false, source: usage.missingSource ?? null, dropAt: usage.dropAt };
   const metrics = (row) => ({
     input: row.inputTokens, output: row.outputTokens, cacheRead: row.cacheReadTokens,
     cacheWrite: row.cacheWriteTokens, reasoning: row.reasoningTokens,
   });
-  const perAgent = usage.byAgent.filter((row) => row.calls != null).map((row) => ({
+  const perAgent = (usage.sharedByAgent ?? usage.byAgent).filter((row) => row.calls != null).map((row) => ({
     agent: row.name, calls: row.calls, ...metrics(row),
     models: row.models, how: row.how, attribution: row.attribution,
   }));
   return {
     available: true, source: usage.source, metering: usage.metering, operations: usage.operations ?? [], spans: usage.spans ?? null,
-    calls: usage.reportedCallCount, perAgent, total: { calls: usage.reportedCallCount, ...metrics(usage.totals) },
+    calls: usage.reportedCallCount, perAgent, total: { calls: usage.reportedCallCount, ...metrics(usage.sharedTotals ?? usage.totals) },
   };
 }
 
@@ -98,8 +100,20 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
       closed: row.status === 'error' ? false : null,
       closedBy: row.status === 'error' ? 'Recorded failure' : null,
     } : undefined;
+    if (row.kind === 'agent' && row.action) return {
+      t, kind: 'agent', who: agentDisplay(row.name), whoId: row.name, role: row.name,
+      what: row.what, taskId: row.taskId, attempt: row.attempt, action: row.action, task: row.task,
+      tier: row.tier, model: row.model, escalated: row.escalated, modelSource: row.modelSource,
+      ms: row.ms, timeSource: row.timeSource, outcome: row.outcome,
+      ...(row.checkId ? { exit: row.exit, checkId: row.checkId, checkAt: row.checkAt, diagnostic: row.diagnostic } : {}),
+      input: row.input, fix, at: row.at, offsetMs: t - start,
+    };
+    if (row.kind === 'person' && row.action) return {
+      t, kind: 'person', who: 'person', step: row.name, action: row.action, decision: row.decision,
+      what: row.what, ms: row.ms, outcome: row.outcome, at: row.at, offsetMs: t - start,
+    };
     return {
-      t, kind: row.kind, who: row.kind === 'agent' ? row.name : row.kind,
+      t, kind: row.kind, who: row.kind === 'agent' ? agentDisplay(row.name) : row.kind,
       ...(row.kind === 'agent' ? { whoId: row.name, role: row.name } : { step: row.name }),
       what: row.what, taskId: row.taskId, attempt: row.attempt, ms: row.ms, outcome: row.outcome, input: row.input,
       action: row.action, decision: row.decision, task: row.task, fix,
@@ -117,8 +131,9 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
       taskId: row.taskId, attempt: row.attempt, file: row.task ?? null, ms: row.ms, fix: !!row.fix,
     }));
     return {
-      role, display: role, ms: mine.every((row) => row.ms != null) ? mine.reduce((sum, row) => sum + row.ms, 0) : null,
-      dispatches: tasks.length === mine.length ? tasks.length : null, tasks, files: { source: 'unavailable', locks: [], written: null },
+      role, display: agentDisplay(role), ms: mine.every((row) => row.ms != null) ? mine.reduce((sum, row) => sum + row.ms, 0) : null,
+      dispatches: tasks.length === mine.length ? tasks.length : null, tasks,
+      files: report.inputs?.filesByAgent?.get(role) ?? { source: 'unavailable', locks: [], written: null },
       input: {
         max: inputs.length === mine.length ? Math.max(...inputs.map((row) => row.input.total)) : null,
         total: inputs.length === mine.length ? inputs.reduce((sum, row) => sum + row.input.total, 0) : null,
@@ -187,22 +202,32 @@ export function dashboardData(report, log = buildTaskLog(report)) {
   const { start, end, wallMs, calls, dispatches, result } = log.header;
   const events = timelineRows(report);
   const project = ({ kind, name, at, ms, attempt, taskId, input, status, timeSource, action, decision, checkId, checkAt, exit, diagnostic }) => (
-    { kind, name, at, ms, attempt, taskId,
+    { kind, name, at, ms, attempt, source: timeSource, action, taskId, decision, checkId, diagnostic, checkAt, exit,
       input: input && { brief: input.brief, packet: input.packet, task: input.task, total: input.total },
-      status, source: timeSource, action, decision, checkId, checkAt, exit, diagnostic });
+      status });
   const rows = events.filter((row) => !row.observed).map(project);
   for (const { kind, index, parentIndex, containerIndex, name, parent, at, ms, status } of log.operations ?? []) {
     if (Number.isFinite(at) && Math.abs(at) <= 8640000000000000) {
-      rows.push({ kind, index, parentIndex, containerIndex, name, source: parent, at: new Date(at).toISOString(), ms, status });
+      rows.push({ kind, index, parentIndex, containerIndex,
+        name: kind === 'skill' && !log.inventory?.skills?.some((skill) => skill.name === name) ? 'other' : name,
+        source: parent, at: new Date(at).toISOString(), ms, status });
+    }
+  }
+  const seen = new Set();
+  let repeated = 0;
+  for (const row of log.timeline) if (row.kind === 'agent') {
+    for (const file of row.input?.files ?? []) if (file !== row.task) {
+      if (seen.has(file)) repeated++;
+      seen.add(file);
     }
   }
   return {
     run: log.run, devin: log.devin, devinStatus: log.devinStatus, flow: log.flow, start, end, wallMs, calls, dispatches,
-    status: result, closed: !log.partial, rows,
+    status: log.partial ? log.flow.pending?.type ?? 'running' : result, closed: !log.partial, rows,
     usage: (log.tokens.perAgent ?? []).map(({ agent, calls, input, output, cacheRead, how, attribution }) => (
       { agent, calls, input, output, cacheRead, how, attribution }
     )),
-    repeated: log.inventory?.repeated ?? null, sameFailure: log.fixCycles.filter((fix) => fix.sameFailureTwice).length,
+    repeated, sameFailure: log.fixCycles.filter((fix) => fix.sameFailureTwice).length,
     inventory: log.inventory, metering: log.tokens.metering ?? [],
     writes: log.agents.map(({ role, files }) => ({ agent: role, count: files.written?.length ?? null })),
     activity: events.filter((row) => row.observed).map(project),

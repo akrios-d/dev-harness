@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, posix } from 'node:path';
 import { listReports, TELEMETRY_DIR } from './execution-telemetry.mjs';
 import { ensurePrivateDirectories, privateFile, readPrivateJson, writePrivateFile } from './private-store.mjs';
-import { cohort, runCard } from './telemetry-insights.mjs';
+import { runCard } from './telemetry-insights.mjs';
 import { MAX_BASELINE_BYTES, metricsZip, parseMetricsZip } from './telemetry-zip.mjs';
-import { buildTaskLog, dashboardData, eventCsv, renderTaskLog, screenMetrics, serializeTaskLog } from './telemetry-task-log.mjs';
+import { buildTaskLog, dashboardData, eventCsv, renderTaskLog, serializeTaskLog } from './telemetry-task-log.mjs';
 import { page } from './frontend-telemetry/dashboard-page.mjs';
 
 const artifactDir = (report) => posix.dirname(report.file);
@@ -58,11 +58,13 @@ export function writeTaskLog(root, report, outDir = artifactDir(report)) {
   return writeArtifacts(root, outDir, taskLogFiles(report));
 }
 
-function publishRun(root, report, { previous = null, baseline = null } = {}) {
+function publishRun(root, report) {
   const log = buildTaskLog(report);
   const data = dashboardData(report, log);
   const { activity, ...snapshot } = data;
   const card = runCard(report, data);
+  const label = process.env.HARNESS_BENCHMARK || report.benchmark;
+  card.cohort = label ? createHash('sha256').update(label).digest('hex').slice(0, 16) : undefined;
   const files = writeArtifacts(root, artifactDir(report), {
     ...taskLogFiles(report, log),
     'timeline.csv': eventCsv(report),
@@ -72,10 +74,8 @@ function publishRun(root, report, { previous = null, baseline = null } = {}) {
     time: event.at, event: event.kind.slice('observed-'.length), id: event.observationId, group: event.actor,
     name: event.activity, ...(event.kind === 'observed-end' ? { status: event.status, ms: event.durationMs } : {}),
   }));
-  const comparison = previous ? [card, runCard(previous)]
-    : baseline ? [card, { run: 'Imported baseline', metrics: baseline.metrics }] : undefined;
   return { ...files, ...writeArtifacts(root, `${TELEMETRY_DIR}/${archiveSlot(report)}`, {
-    'index.html': page({ ...data, comparison, screens: screenMetrics(report), exports: `../../../run/${encodeURIComponent(report.runId)}` }),
+    'index.html': page({ ...snapshot, cohort: card.cohort, activity }),
     'summary.json': JSON.stringify({ ...snapshot, cohort: card.cohort }),
     'card.json': JSON.stringify(card),
     ...(observations.length ? { 'activity.jsonl': `${observations.join('\n')}\n` } : {}),
@@ -107,18 +107,13 @@ function publishIndex(root) {
   return writeArtifacts(root, TELEMETRY_DIR, { 'index.html': page({ runs: archiveCards(root) }) });
 }
 
-export function publishDashboard(root, report, options) {
-  const files = publishRun(root, report, options);
+export function publishDashboard(root, report) {
+  const files = publishRun(root, report);
   publishIndex(root);
   return files;
 }
 
 export function publishHistory(root) {
-  const prior = new Map();
-  for (const report of listReports(root).sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.file.localeCompare(b.file))) {
-    const key = cohort(report);
-    publishRun(root, report, { previous: report.endedAt && key ? prior.get(key) : null });
-    if (report.endedAt && key) prior.set(key, report);
-  }
+  for (const report of listReports(root)) publishRun(root, report);
   return publishIndex(root);
 }

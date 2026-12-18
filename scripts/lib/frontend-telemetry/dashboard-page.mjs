@@ -11,7 +11,7 @@ export function page(data, live = false) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Run monitor · Dev Harness</title><style>${styles}${themeStyles}${flowStyles}</style>
-<header><div class="brand"><b>Dev Harness</b></div>
+<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#817afa"/><path d="M6 22 14 9h5l-8 13zm9 0 6-10 4 10z" fill="white"/></svg><b>Dev Harness</b></div>
 <nav aria-label="Views"></nav><button id="theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><span id="mode" role="status"></span>${!live && !data.runs ? '<a href="../../index.html">Run history</a>' : ''}</header>
 <main><div class="row"><h1 id="title"></h1><span id="status"></span></div><div id="watch" hidden></div><div id="kpi" class="grid"></div>
 <details id="brief" hidden><summary>Run summary</summary><div id="brief-body"></div></details>
@@ -115,13 +115,6 @@ function render(initial, live, summarize, panels, profile, compare, summaryZip, 
     nav.firstChild.click();
   }
   el('mode').textContent = live ? 'Connecting' : 'Offline report';
-  if (!initial.runs && initial.exports) {
-    const links = add(el('mode').parentNode, 'span');
-    for (const [name, file] of [['Markdown', 'resume-task-log.md'], ['JSON', 'resume-task-log.json']]) {
-      add(links, 'a', name).href = initial.exports + '/' + file;
-    }
-  }
-  if (!initial.runs && initial.comparison) panel.comparison(initial.comparison);
   if (initial.runs) {
     el('title').textContent = 'Harness Insights';
     el('detail').hidden = true;
@@ -522,7 +515,7 @@ function render(initial, live, summarize, panels, profile, compare, summaryZip, 
     el('status').className = 'tag ' + (/FAIL|BLOCKED|error/.test(d.status) ? 'error' : '');
     el('status').textContent = ({dispatch:pending.length>1?'Awaiting '+pending.length+' task returns':'Awaiting agent',ask:'Decision needed',decide:'Decision needed'})[d.status] ?? d.status;
     el('kpi').replaceChildren();
-    const sum = k => d.usage.length && d.usage.every(x => Number.isFinite(x[k])) ? d.usage.reduce((a,x) => a + x[k], 0) : null;
+    const sum = k => d.usage.length ? d.usage.reduce((a,x) => a + x[k], 0) : null;
     const analysis = profile(d), m=analysis.metrics, tokens=m.tokens;
     unit.hidden=!(d.devin || d.devinStatus || d.usage.length || d.metering?.length);
     unit.textContent=acuMode?'Show tokens':'Show ACUs';
@@ -595,7 +588,9 @@ function render(initial, live, summarize, panels, profile, compare, summaryZip, 
     add(body,'p',[d.calls!=null && countLabel(d.calls,'driver call'),tasks,countLabel(checks.length,'QA step'),
       tools.length && countLabel(tools.length,'tool call'),m.peak!=null && 'Peak context '+number(m.peak)].filter(Boolean).join(' · '));
     if (steps.length) add(body,'p','Steps can overlap. Elapsed time counts each moment once. Only tokens linked to a step appear beside it.');
-    if (tokens==null) add(body,'p','Token counts require a usage import for the selected run.');
+    if (tokens==null) add(body,'p',d.devinStatus==='ambiguous' ?
+      'Run devin list --format json in the project. Set HARNESS_DEVIN_SESSIONS for the next driver call to select one session.' :
+      'Token counts come from completed model requests. The live viewer updates when driver calls collect new local Devin samples.');
     tick();
     markdown.onclick = () => view.markdown(d,analysis);
     cost.replaceChildren();

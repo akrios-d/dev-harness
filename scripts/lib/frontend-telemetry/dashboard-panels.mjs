@@ -34,7 +34,7 @@ export function panels(ui, compare, zip) {
     const picker = label => {
       const field = add(controls,'label',label);
       const select = add(field,'select');
-      for (const [i,r] of choices.entries()) select.add(new Option(r.run + (r.start ? ' · ' + new Date(r.start).toLocaleString() : ''),i));
+      for (const [i,r] of choices.entries()) select.add(new Option(r.run + ' · ' + new Date(r.start).toLocaleString(),i));
       return select;
     };
     const left = picker('Baseline'), right = picker('Candidate');
@@ -151,14 +151,6 @@ export function panels(ui, compare, zip) {
     if (plan) distribution(components,Object.entries(plan));
     else add(components,'p','No component plan recorded.');
     const cost = el('cost');
-    if (data.screens?.length) {
-      title(cost, 'Metrics by screen');
-      for (const { screen, metrics } of data.screens) {
-        const block = add(cost, 'details');
-        add(block, 'summary', screen);
-        for (const [key, value] of Object.entries(metrics)) add(block, 'p', key + ': ' + format(key, value));
-      }
-    }
     title(cost,'Call-level measurements','Largest input · ' + number(p.peakInput) + ' tokens   /   Peak context · ' + number(metrics.peak) +
       (p.limit ? ' of ' + number(p.limit) : ''));
     const calls = data.metering ?? [];

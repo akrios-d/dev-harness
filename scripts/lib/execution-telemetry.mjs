@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { attributeUsage, parseUsage, uniqueRunSpans } from './frontend-telemetry/copilot-usage.mjs';
 import { callLog, loadRunInputs, writeLoopCall } from './frontend-telemetry/run-inputs.mjs';
 import { inventory } from './frontend-telemetry/run-inventory.mjs';
+import { writeAttribution } from './frontend-telemetry/scope.mjs';
 import { DEVIN_USAGE } from './frontend-telemetry/devin-collector.mjs';
 import { detectDevin, devinRequests } from './frontend-telemetry/devin-sampling.mjs';
 import { modelUsageRecords, parseNormalizedUsage } from './usage/normalized-records.mjs';
@@ -168,8 +169,8 @@ function sumMetric(calls, key) {
   return Number.isFinite(sum) ? sum : null;
 }
 
-function totalMetrics(calls) {
-  return Object.fromEntries(METRICS.map((key) => [key, sumMetric(calls, key)]));
+function totalMetrics(calls, sum = sumMetric) {
+  return Object.fromEntries(METRICS.map((key) => [key, sum(calls, key)]));
 }
 
 function tariffData(file) {
@@ -376,7 +377,7 @@ function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPa
   const base = resolve(root);
   const { relPath, telemetry, metadata } = resolveRun(base, recordPath, runId);
   if (telemetry.finishedAt == null) fail('usage import requires a closed run (run-start and run-end events)');
-  const file = runSidecar(base, relPath, 'usage.json');
+  const file = runSidecar(base, relPath, source === 'normalized-assistant-usage' ? 'normalized-usage.json' : 'usage.json');
   if (existsSync(file)) fail('usage was already imported for this run; start a new run to avoid duplicate attribution');
   const usage = projectUsage(base, relPath, telemetry, metadata.identity, source, load, { tariffPath, at });
   ensurePrivateDirectories(base, relPath);
@@ -455,7 +456,7 @@ export function importDevinLocal(options) {
   }));
 }
 
-function groupCalls(calls, field, names = [], tariff = null) {
+function groupCalls(calls, field, names = [], tariff = null, sum) {
   const groups = new Map(names.map((name) => [name, []]));
   for (const call of calls) {
     const key = call[field] ?? null;
@@ -464,7 +465,7 @@ function groupCalls(calls, field, names = [], tariff = null) {
   }
   return [...groups].map(([name, group]) => ({
     name: name ?? 'unassigned', ...(name == null ? { unassigned: true } : {}),
-    calls: group.length || null, ...totalMetrics(group),
+    calls: group.length || null, ...totalMetrics(group, sum),
     ...(field === 'agent' ? {
       costEstimate: estimateCost(group, tariff),
       models: [...new Set(group.map((call) => call.model).filter(Boolean))],
@@ -540,17 +541,27 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath, usageE
   const events = telemetry.driver.log;
   const inputs = loadRunInputs(root, posix.dirname(relPath), telemetry);
   const usageFile = runSidecar(root, relPath, 'usage.json');
+  const imported = existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : null;
+  const diagnosticOnly = imported?.imports?.[0]?.source === 'normalized-assistant-usage';
+  const diagnosticFile = runSidecar(root, relPath, 'normalized-usage.json');
   const devinPath = `${posix.dirname(relPath)}/${DEVIN_USAGE}`;
-  const devinRaw = !usageExport && !existsSync(usageFile) ? readPrivateInput(root, devinPath) : null;
+  const readNative = !usageExport && (!imported || diagnosticOnly);
+  const devinRaw = readNative ? readPrivateInput(root, devinPath) : null;
   const local = inputs.devinRequests.length > 0 ? JSON.stringify(inputs.devinRequests) : null;
-  const raw = usageExport ? readFileSync(usageExport) : existsSync(usageFile) ? null : devinRaw ?? local ?? readPrivateInput(root, USAGE_DROP);
+  const raw = usageExport ? readFileSync(usageExport) : readNative ? devinRaw ?? local ?? readPrivateInput(root, USAGE_DROP) : null;
   const source = usageExport ? posix.basename(usageExport.replaceAll('\\', '/')) : devinRaw != null ? devinPath
     : local != null ? 'local request metrics' : USAGE_DROP;
   const storedUsage = raw != null ? projectUsage(root, relPath, telemetry, identity, source,
     (from, to) => copilotRecords(raw, telemetry.run, from, to))
-    : existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : { status: 'unavailable', source: null, calls: [] };
+    : imported ?? (existsSync(diagnosticFile) ? readPrivateJson(diagnosticFile, 'normalized run usage')
+      : { status: 'unavailable', source: null, calls: [] });
+  const missingSource = raw != null ? `${source}: no model call inside this run's time` : null;
   const observed = readActivity(root, relPath, telemetry);
-  inputs.inventory = inventory(root, harnessRoot, telemetry, inputs.windows.flatMap(({ taskId }) => taskId ? [taskId.split(':')[0]] : []));
+  const ids = [...(telemetry.ids ?? []), ...inputs.windows.flatMap(({ taskId }) => taskId ? [taskId.split(':')[0]] : [])];
+  inputs.inventory = inventory(root, harnessRoot, { ...telemetry, ids });
+  const guardFile = runSidecar(root, relPath, 'change-guard.json');
+  const baseline = existsSync(guardFile) ? readPrivateJson(guardFile, 'change guard').baseline?.files : null;
+  inputs.filesByAgent = writeAttribution(root, inputs.windows.filter((row) => row.taskId), baseline);
   const eventCounts = Object.fromEntries(['decision', 'correction', 'human-intervention'].map((kind) => [kind, events.filter((event) => event.kind === kind).length]));
   const gates = events.filter((event) => event.kind === 'gate' || event.kind === 'gate-end').map((event) => ({
     gate: event.gate, status: event.status, outcome: event.outcome, durationMs: event.durationMs, at: event.at,
@@ -561,15 +572,21 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath, usageE
     return { ...row, durationMs: sumMetric(times, 'durationMs') };
   });
   const totals = totalMetrics(storedUsage.calls);
+  // Frontend token tables total the available counters. The profile still
+  // checks each metered request before publishing a total to metrics.zip.
+  const sumReported = (calls, key) => calls.reduce((n, call) => n + (call[key] ?? 0), 0);
   const usage = {
     status: storedUsage.status,
     source: storedUsage.source,
     tool: devinRaw != null || inputs.devin || storedUsage.source === 'devin-local' ? 'devin' : 'copilot',
-    dropAt: resolve(root, USAGE_DROP),
+    dropAt: resolve(root, inputs.devin || devinRaw != null ? devinPath : USAGE_DROP),
+    missingSource,
     importedCallCount: storedUsage.calls.length,
     reportedCallCount: storedUsage.status === 'reported' ? storedUsage.calls.length : null,
     models: [...new Set(storedUsage.calls.map((call) => call.model).filter(Boolean))],
     totals,
+    sharedTotals: totalMetrics(storedUsage.calls, sumReported),
+    sharedByAgent: groupCalls(storedUsage.calls, 'agent', [], null, sumReported),
     byStage: stages,
     byGate: groupCalls(storedUsage.calls, 'gate', [...new Set(gates.map((row) => row.gate))]),
     byAgent: groupCalls(storedUsage.calls, 'agent',

@@ -5,12 +5,31 @@ import { readBaseline } from '../lib/telemetry-dashboard.mjs';
 import { compareReports } from '../lib/telemetry-insights.mjs';
 import { buildTaskLog, eventCsv, renderTaskLog, serializeTaskLog } from '../lib/telemetry-task-log.mjs';
 import { metricsZip, parseMetricsZip } from '../lib/telemetry-zip.mjs';
+import { compare, profile } from '../lib/frontend-telemetry/insights.mjs';
 
 const fixture = (name) => new URL(`./fixtures/frontend-telemetry/${name}`, import.meta.url);
 const zip = readFileSync(fixture('metrics.zip'));
 const frontendMetrics = {
   wallMs: 2000, tokens: 37, retries: 0, chars: 42, waitMs: 100, retryMs: 0, errors: 1, peak: 62, retryTokens: 0, fixed: 12,
 };
+
+test('partial runs retain frontend-observed counts and durations without inventing token totals', () => {
+  const start = '2026-01-01T00:00:00.000Z';
+  const metrics = profile({
+    start, wallMs: 1000, activity: [], usage: [{ input: 8, output: 3 }],
+    rows: [
+      { kind: 'agent', at: start, ms: null },
+      { kind: 'agent', at: start, ms: 100, attempt: 2, input: { total: 4 } },
+      { kind: 'person', at: start, ms: null, status: 'waiting' },
+    ],
+    metering: [{ input: 5, output: 3, attempt: 2 }, { input: 3, output: null, attempt: null }],
+  }).metrics;
+  assert.deepEqual(parseMetricsZip(metricsZip(metrics)).metrics, {
+    wallMs: 1000, retries: 1, chars: 4, waitMs: 0, retryMs: 100, errors: 0, retryTokens: 8,
+  });
+  const run = { cohort: 'sample', closed: true, metrics };
+  assert.equal(compare({ ...run, status: 'PASS' }, { ...run, status: null }).lostPass, true);
+});
 
 test('frontend metrics ZIP decodes and re-encodes byte for byte, in canonical key order', () => {
   assert.deepEqual(readBaseline(fixture('metrics.zip')), { version: 1, metrics: frontendMetrics });

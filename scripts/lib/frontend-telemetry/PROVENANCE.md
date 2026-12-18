@@ -9,6 +9,8 @@ The local OTLP receiver, Devin counter sampling and subagent event collection
 are adapted from `scripts/devin-collector.mjs`, `scripts/lib/devin-usage.mjs`
 and `guardrails/scripts/lib/agent-events.mjs` at the same revision.
 Dispatch input accounting uses the packet sections from `scripts/lib/task-log.mjs`.
+Task-log write attribution follows that module's lock matching and uses the
+backend's private Git baseline to filter unchanged files.
 The OpenSpec dispatcher, project read scope and visual measurement input are
 backend integrations; they do not include the source project's workflow or assets.
 The source checkout, client files, and client branding are not bundled.

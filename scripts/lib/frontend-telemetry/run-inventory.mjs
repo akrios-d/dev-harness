@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readPrivateInput } from '../private-store.mjs';
 import { localChange } from './local-api.mjs';
 
-export function inventory(root, harness, state, screens) {
+export function inventory(root, harness, state) {
   const skills = [];
   for (const dir of ['skills', 'stacks/angular/skills']) {
     const folder = join(harness, dir);
@@ -21,7 +21,7 @@ export function inventory(root, harness, state, screens) {
     const text = readPrivateInput(root, path);
     return text == null ? null : JSON.parse(text);
   };
-  const ids = new Set([...(state.ids ?? []), ...(state.tasks ?? []).map(t => t.id), ...screens]
+  const ids = new Set([...(state.ids ?? []), ...(state.tasks ?? []).map(t => t.id)]
     .filter(id => typeof id === 'string' && /^[\w-]+$/.test(id)));
   if (!ids.size) return { skills, components: null };
   const catalog = read('.harness/catalog.json');

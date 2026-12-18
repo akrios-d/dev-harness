@@ -85,15 +85,10 @@ export function profile(data) {
     sum(data.usage,'input') + sum(data.usage,'output') : null;
   const known = calls.filter(c => c.fixed != null && c.input != null && c.fixed <= c.input);
   const fixed = known.length === calls.length ? sum(known,'fixed') : null;
-  const retryRows = agents.filter(a => a.attempt > 1);
-  const coverage = agents.every(a => a.attempt != null);
-  const pendingWait = events.some(e => e.kind === 'person' && e.ms == null && ['running','waiting','interrupted'].includes(e.status));
-  const metrics = { fixed, wallMs: timed ? elapsed : null, tokens, retries: coverage ? retryRows.length : null,
-    chars: data.inventory?.missing || inputs.length !== agents.length ? null : sum(inputs.map(x => x.input),'total'),
-    waitMs: timed && !pendingWait ? times[0] : null,
-    retryMs: timed && coverage && retryRows.every(r => r.ms != null) ? retryMs : null,
+  const metrics = { fixed, wallMs: timed ? elapsed : null, tokens, retries: agents.filter(a => a.attempt > 1).length,
+    chars: data.inventory?.missing ? null : sum(inputs.map(x => x.input),'total'), waitMs: timed ? times[0] : null, retryMs: timed ? retryMs : null,
     errors: events.filter(e => ['error','interrupted'].includes(e.status)).length,
-    peak: peak('context')?.context ?? null, retryTokens: calls.some(c => c.attempt == null) ? null : retryTokens };
+    peak: peak('context')?.context ?? null, retryTokens };
   const notes = [];
   if (data.inventory?.missing) notes.push(data.inventory.missing + ' input files unavailable. Dispatch totals excluded from comparisons.');
   if (data.inventory?.duplicateChars) notes.push(data.inventory.duplicateChars + ' characters in identical repeated briefs or packets at snapshot time.');
@@ -122,5 +117,5 @@ export function compare(before, after) {
     const regression = compatible && delta > 0 && (['errors','retries'].includes(key) || b >= 1.2*a);
     rows.push({ key,label,a,b,delta,percent,regression });
   }
-  return { compatible, rows, lostPass: compatible && before.status === 'PASS' && !!after.status && after.status !== 'PASS' };
+  return { compatible, rows, lostPass: compatible && before.status === 'PASS' && after.status !== 'PASS' };
 }

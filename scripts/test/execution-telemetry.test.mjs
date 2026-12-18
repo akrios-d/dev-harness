@@ -82,6 +82,13 @@ test('driver measures dispatch, actual retries, scoped reads, gate diagnostics a
   assert.equal(second.dispatches[0].attempt, 2);
   const wait = advance(4, { step: 'approval', role: 'human' }, second.id);
   advance(5, { step: 'delivery', role: 'delivery' }, wait.id);
+  mkdirSync(join(root, '.harness/scope.d'));
+  writeFileSync(join(root, '.harness/scope.d/US-001.gates'), JSON.stringify({
+    role: 'lead', id: 'US-001', step: 'gates', writes: ['src/**', '!src/ignored.js'],
+  }));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/matched.js'), '');
+  writeFileSync(join(root, 'src/ignored.js'), '');
   recordEvent({ ...common, kind: 'run-end', outcome: 'PASS', at: at(6) });
   const report = buildReport(common);
   const log = buildTaskLog(report);
@@ -89,6 +96,7 @@ test('driver measures dispatch, actual retries, scoped reads, gate diagnostics a
   assert.equal(log.header.dispatchActions, 2);
   assert.equal(log.agents[0].tasks.length, 2);
   assert.equal(log.agents[0].gates[0].exit, 2);
+  assert.deepEqual(log.agents[0].files.written, ['src/matched.js']);
   assert.equal(log.agents[0].input.perDispatch[0].packet, original.length);
   assert.deepEqual(log.agents[0].input.perDispatch[0].packetBytes, { story: Buffer.byteLength(original) });
   assert.equal(log.inventory.duplicateChars, log.agents[0].input.perDispatch[1].brief);
@@ -220,6 +228,11 @@ test('distinguishes an explicitly reported zero from unavailable usage and estim
     status: 'estimated', amount: 0, currency: 'USD', effectiveDate: '2026-01-01',
   });
   assert.deepEqual(report.usage.byAgent[0].costEstimate, report.usage.costEstimate);
+  const withoutTariff = buildReport({ root, recordPath, runId, usageFile: exportFile });
+  const log = buildTaskLog(report, at(10));
+  const native = buildTaskLog(withoutTariff, at(10));
+  assert.deepEqual({ ...log.tokens, source: native.tokens.source }, native.tokens);
+  assert.deepEqual(runProfile(report).metrics, runProfile(withoutTariff).metrics);
 });
 
 test('rejects private or prompt-like notes and never logs full prompts', (t) => {
@@ -252,6 +265,8 @@ test('reports unavailable values instead of inferring zero when the platform rep
 test('imports normalized platform usage only from one session and a closed run window without treating AIU as money', (t) => {
   const root = project(t);
   finishedRun(root);
+  const common = { root, recordPath, runId };
+  const before = buildTaskLog(buildReport(common), at(10));
   const usageFile = join(root, 'normalized.json');
   writeFileSync(usageFile, JSON.stringify({
     source: 'assistant_usage_events',
@@ -276,9 +291,17 @@ test('imports normalized platform usage only from one session and a closed run w
   assert.equal(report.usage.totals.reasoningTokens, 0);
   assert.equal(report.usage.totals.reportedDurationMs, 750);
   assert.equal(report.usage.costEstimate.status, 'unavailable');
-  const telemetryText = readFileSync(join(root, runDir, 'usage.json'), 'utf8');
+  assert.deepEqual(buildTaskLog(report, at(10)), before);
+  assert.equal(runProfile(report).metrics.tokens, null);
+  const telemetryText = readFileSync(join(root, runDir, 'normalized-usage.json'), 'utf8');
   assert.equal(telemetryText.includes('session-private-1'), false);
   assert.equal(telemetryText.includes('event-private-1'), false);
+  const native = join(root, 'native.jsonl');
+  writeFileSync(native, JSON.stringify({ name: 'chat', startTime: at(4), attributes: {
+    'gen_ai.usage.input_tokens': 2, 'gen_ai.usage.output_tokens': 3,
+  } }));
+  importCopilotOtel({ ...common, file: native });
+  assert.equal(buildTaskLog(buildReport(common), at(10)).tokens.total.input, 2);
 });
 
 test('rejects normalized usage from multiple sessions instead of attributing their aggregate to one US', (t) => {

@@ -63,9 +63,7 @@ export function renderLog(d, jsonPath = `.harness/run/${d.run}/resume-task-log.j
   L.push('## Tokens', '');
   const k = d.tokens;
   if (k.available) {
-    L.push(k.source === 'normalized-assistant-usage' ? `Normalized assistant usage · ${k.calls} recorded model calls.`
-      : h.tool === 'devin' ? `Devin · ${k.calls} recorded model calls in ${k.source}.`
-        : `From Copilot's OpenTelemetry spans (\`${k.source}\`): ${k.calls} model call(s) inside this run's time. Credits are not in that file; they show only in the chat.`, '',
+    L.push(h.tool === 'devin' ? `Devin · ${k.calls} recorded model calls in ${k.source}.` : `From Copilot's OpenTelemetry spans (\`${k.source}\`): ${k.calls} model call(s) inside this run's time. Credits are not in that file; they show only in the chat.`, '',
       ...table(['Agent', 'Model calls', 'Input', 'Output', 'Cache read', 'Cache write', 'Models', 'Attributed by'],
         [...k.perAgent.map((r) => [r.agent, r.calls, r.input, r.output, r.cacheRead, r.cacheWrite, r.models.join(', '), r.how.join(', ')]),
           ['Total', k.total.calls, k.total.input, k.total.output, k.total.cacheRead, k.total.cacheWrite, null, null]]), '');

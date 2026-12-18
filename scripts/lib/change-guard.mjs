@@ -29,7 +29,7 @@ function changedPaths(root) {
   return result;
 }
 
-function fileDigest(root, path) {
+export function fileDigest(root, path) {
   const file = resolve(root, path);
   if (!existsSync(file)) return 'deleted';
   const stat = lstatSync(file);

@@ -94,7 +94,7 @@ where noted:
 | Command | Output |
 | --- | --- |
 | `node .harness/harness.mjs task-log [--run <id>] [--usage <file>] [--out <dir>]` | Write the schema-1 task logs. Defaults to the latest run and writes beside the state unless `--out` names an ignored directory under `.harness/` or `private/`. An explicit `--usage` file applies to that invocation; its raw contents are not copied. |
-| `dashboard` | Offline `index.html`, `summary.json`, and `card.json` in the dated archive, with links to the task logs, `timeline.csv`, and `metrics.zip` beside the state. Use `--against <run-id>` (optionally `--against-record <path>`) or `--baseline <metrics.zip>` for comparisons. |
+| `dashboard` | Offline `index.html`, `summary.json`, and `card.json` in the dated archive. Read the task logs, `timeline.csv`, and `metrics.zip` beside the state. Use `compare` for CLI comparisons, or the history dashboard to select runs. |
 | `monitor` | Start the same interactive view for one run on a randomly scoped loopback URL. Keep the process running to receive updates; stop it with Ctrl+C. |
 | `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
 | `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
@@ -105,7 +105,7 @@ Open the generated `index.html` directly; no server, external assets, or
 telemetry upload are required. Offline reports still support filters, inspection,
 CSV and ZIP exports, and history comparisons. Rerun the
 command after recording more events or importing usage. `history` refreshes
-the run pages with automatic comparisons, replacing any custom comparison.
+the pages and the shared comparison picker.
 
 The history pass rate uses only closed runs with explicit outcomes. The
 median also uses scored runs. Rankings count recorded errors, retried
@@ -114,10 +114,11 @@ event. Nested wrapper and command observations can overlap and appear as
 separate events; ranking times are not additive wall time.
 
 `--benchmark` is an operator-assigned label for repeated runs of equivalent
-work. History compares each closed run with the preceding closed run by start
-time in the same repository type, change (US for legacy records), contract
-version and benchmark. Advisory regressions flag a recorded PASS changing
-to an explicit non-PASS, any increase in recorded errors or retried dispatches,
+work. Shared archive cards use the frontend's benchmark-label hash
+(`HARNESS_BENCHMARK`, or the recorded label when unset). CLI `compare` also
+requires matching OpenSpec repository, change and contract version for
+advisories. Advisory regressions flag a recorded PASS no longer present on a compatible run,
+any increase in recorded errors or retried dispatches,
 or an increase of at least 20% in another shared measurement (including an
 increase from a recorded zero).
 An unavailable metric is never compared. Check workload and event coverage
@@ -142,7 +143,8 @@ start time and reported duration; run markers and private notes do not become
 timeline rows. The task-log JSON uses schema `1` and the frontend names for
 the header, timeline, agents, usage and timing. `report --format json`
 prints the same task-log schema. Backend-only details, including normalized
-AIU and tariff-based estimates, stay in `usage.json`.
+AIU and tariff-based estimates, stay in private `normalized-usage.json`
+and `usage.json` sidecars.
 
 `next.mjs` records one `loop-calls.jsonl` entry when linked to an active run.
 Its existing OpenSpec decision stays authoritative. The returned `action`
@@ -189,10 +191,20 @@ Missing evidence remains unavailable; no telemetry data grants
 approval. The files remain private (`0600`, directories `0700`); review
 before sharing.
 
-To compare all four serialized artifacts on the same populated synthetic
-scenario, run `node scripts/check-telemetry-parity.mjs <frontend-checkout>`.
-The check uses a read-only reference checkout and reports differences
-without masking workflow, inventory, or text changes.
+Task logs attribute changed project files to matching per-task locks in
+`.harness/scope.d/<change>.<step>`. A lock is a JSON object with `role`,
+`id`, `step`, and a `writes` array of repository-relative patterns. Exclusions
+(`!` patterns) win. Without a task lock, the log does not attribute any
+files to that agent; it does not infer ownership from the change-wide
+OpenSpec scope. These locks are evidence, not write authorization.
+
+Run `node scripts/check-telemetry-parity.mjs <frontend-checkout>` to compare
+both complete and incomplete synthetic runs. The check compares all seven
+artifacts, ignoring only the task-log generation timestamp, and exits
+nonzero on differences. Task logs report the real harness version and
+installed skills, so those fields can differ. The dashboard retains Dev
+Harness branding, an offline content security policy, and Devin monitoring
+guidance that matches the actual collector behavior.
 
 ## Usage and cost semantics
 
@@ -200,6 +212,11 @@ The task log, dashboard and monitor read the Copilot file exporter at
 `.harness/copilot-otel.jsonl` if there is no explicit usage import or
 per-run Devin OTLP log. Keep the exporter file local: it is an input and
 may contain fields the harness does not retain in its reports.
+Normalized imports and operator-supplied tariffs are private diagnostics;
+they do not add usage or prices to shared artifacts. Shared token tables
+sum reported counters as the frontend does. The ZIP still omits the total
+tokens when request coverage is incomplete. Retry counts, input characters,
+wait durations and retry durations describe observations, even for open runs.
 
 To receive Devin OTLP/HTTP JSON logs, set `HARNESS_DEVIN_SESSIONS` to the
 comma-separated session IDs and run
