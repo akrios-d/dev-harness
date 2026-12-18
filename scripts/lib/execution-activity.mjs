@@ -65,7 +65,7 @@ export function readActivity(root, runFile, { startedAt, endedAt }) {
       if (!start || start.group !== row.group || start.name !== row.name) fail();
       starts.delete(row.id);
     } else fail();
-    return [{ id: `observed-${index + 1}`, at, kind: `observed-${row.event}`, actor: row.group, activity: row.name,
+    return [{ id: `observed-${index + 1}`, observationId: row.id, at, kind: `observed-${row.event}`, actor: row.group, activity: row.name,
       stage: null, gate: null, agent: null, outcome: null, status: row.event === 'end' ? row.status : null, cycle: null,
       durationMs: row.event === 'end' ? row.durationMs : null, note: null }];
   });

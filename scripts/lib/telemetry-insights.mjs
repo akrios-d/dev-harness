@@ -1,3 +1,6 @@
+import { sharedMetrics } from './telemetry-task-log.mjs';
+import { SUMMARY_KEYS } from './telemetry-zip.mjs';
+
 export const METRIC_LABELS = {
   wallMs: 'Wall time (ms)', retries: 'Recorded corrections', errors: 'Recorded error events',
   reportedCallCount: 'Reported model calls', inputTokens: 'Input tokens', outputTokens: 'Output tokens',
@@ -35,8 +38,12 @@ export function compareReports(before, after, baseline = null) {
   const compatible = !baseline && !!before?.endedAt && !!after.endedAt && !!cohort(before) && cohort(before) === cohort(after);
   const sameUsageSource = !baseline && !!before?.usage.source && before.usage.source === after.usage.source;
   const a = baseline?.metrics ?? runMetrics(before);
-  const b = runMetrics(after);
-  const rows = Object.entries(METRIC_LABELS).flatMap(([key, label]) => {
+  const b = baseline ? sharedMetrics(after) : runMetrics(after);
+  const labels = baseline ? SUMMARY_KEYS.map((key) => [key, ({
+    tokens: 'Model tokens', retries: 'Retried agent dispatches', chars: 'Dispatch characters', waitMs: 'Decision wait (ms)',
+    retryMs: 'Retry windows (ms)', peak: 'Peak context tokens', retryTokens: 'Attributed retry tokens', fixed: 'Harness input tokens',
+  })[key] ?? METRIC_LABELS[key]]) : Object.entries(METRIC_LABELS);
+  const rows = labels.flatMap(([key, label]) => {
     if (!Number.isFinite(a[key]) || !Number.isFinite(b[key])) return [];
     const delta = b[key] - a[key];
     const percent = a[key] ? 100 * (delta / a[key]) : null;

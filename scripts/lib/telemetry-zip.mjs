@@ -1,52 +1,56 @@
-const NAME = Buffer.from('metrics.json');
-const LOCAL = 0x04034b50;
-const CENTRAL = 0x02014b50;
-const END = 0x06054b50;
-export const MAX_BASELINE_BYTES = 16 * 1024;
+export const MAX_BASELINE_BYTES = 4096;
+export const SUMMARY_KEYS = ['wallMs', 'tokens', 'retries', 'chars', 'waitMs', 'retryMs', 'errors', 'peak', 'retryTokens', 'fixed'];
+const filename = Buffer.from('metrics.json');
 
-function crc32(data) {
-  let crc = 0xffffffff;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+function project(values) {
+  const metrics = {};
+  for (const key of SUMMARY_KEYS) {
+    const value = values?.[key];
+    if (Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER) metrics[key] = value;
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  if (!Object.keys(metrics).length) throw new Error('Empty summary');
+  return metrics;
 }
 
-export function metricsZip(summary) {
-  const data = Buffer.from(`${JSON.stringify(summary, null, 2)}\n`);
+function checksum(bytes) {
+  let remainder = 0xffffffff;
+  for (const byte of bytes) {
+    remainder ^= byte;
+    for (let bit = 0; bit < 8; bit++) remainder = (remainder >>> 1) ^ ((remainder & 1) ? 0xedb88320 : 0);
+  }
+  return (~remainder) >>> 0;
+}
+
+export function metricsZip(values) {
+  const body = Buffer.from(JSON.stringify({ version: 1, metrics: project(values) }));
   const local = Buffer.alloc(30);
-  const central = Buffer.alloc(46);
-  const end = Buffer.alloc(22);
-  local.writeUInt32LE(LOCAL);
-  central.writeUInt32LE(CENTRAL);
-  end.writeUInt32LE(END);
-  central.writeUInt16LE(20, 4);
+  local.writeUInt32LE(0x04034b50);
   local.writeUInt16LE(20, 4);
   local.writeUInt16LE(33, 12); // DOS date: 1980-01-01
-  central.writeUInt16LE(0o100600, 40);
-  local.writeUInt32LE(crc32(data), 14);
-  local.writeUInt32LE(data.length, 18);
-  local.writeUInt32LE(data.length, 22);
-  local.writeUInt16LE(NAME.length, 26);
-  local.copy(central, 6, 4, 28);
-  central.writeUInt16LE(0x0314, 4); // Unix creator, ZIP 2.0
+  local.writeUInt32LE(checksum(body), 14);
+  local.writeUInt32LE(body.length, 18);
+  local.writeUInt32LE(body.length, 22);
+  local.writeUInt16LE(filename.length, 26);
+
+  const directory = Buffer.alloc(46);
+  directory.writeUInt32LE(0x02014b50);
+  directory.writeUInt16LE(20, 4);
+  local.copy(directory, 6, 4, 30);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
   end.writeUInt16LE(1, 8);
   end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(central.length + NAME.length, 12);
-  end.writeUInt32LE(local.length + NAME.length + data.length, 16);
-  return Buffer.concat([local, NAME, data, central, NAME, end]);
+  end.writeUInt32LE(directory.length + filename.length, 12);
+  end.writeUInt32LE(local.length + filename.length + body.length, 16);
+  return Buffer.concat([local, filename, body, directory, filename, end]);
 }
 
-export function parseMetricsZip(zip) {
-  const invalid = () => { throw new Error('baseline must be an unmodified telemetry metrics ZIP'); };
-  const prefix = 30 + NAME.length;
-  const suffix = 46 + NAME.length + 22;
-  if (zip.length < prefix + suffix || zip.length > MAX_BASELINE_BYTES || zip.readUInt32LE() !== LOCAL) invalid();
-  const data = zip.subarray(prefix, zip.length - suffix);
-  let summary;
-  try { summary = JSON.parse(data.toString('utf8')); } catch { invalid(); }
-  // Accept only the exact single-entry format we emit; no extraction or decompression.
-  if (!zip.equals(metricsZip(summary))) invalid();
-  return summary;
+export function parseMetricsZip(input) {
+  const bytes = Buffer.from(input);
+  if (bytes.length < 120 || bytes.length > MAX_BASELINE_BYTES) throw new Error('Invalid size');
+  const payload = JSON.parse(bytes.toString('utf8', 30 + filename.length, bytes.length - 68 - filename.length));
+  const metrics = project(payload.metrics);
+  if (!bytes.equals(metricsZip(metrics))) throw new Error('Invalid summary');
+  return { version: 1, metrics };
 }

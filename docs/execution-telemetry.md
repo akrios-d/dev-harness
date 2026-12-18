@@ -78,7 +78,7 @@ Use the same `--root`, `--record` and `--run` arguments as `report`:
 
 | Command | Output |
 | --- | --- |
-| `task-log` | `task-log.md` and `task-log.json` with usage, recorded timings, decisions, gates, corrections and the event timeline. |
+| `task-log` | `task-log.md` and `task-log.json` in the Frontend Autopilot schema-1 format, with the activity timeline and available usage. |
 | `dashboard` | Offline `index.html` with links to the task logs, `events.csv` and `metrics.zip`. Display another run with `--against <run-id>` (optionally `--against-record <path>`), or supply `--baseline <metrics.zip>`. |
 | `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
 | `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
@@ -109,11 +109,29 @@ An unavailable metric is never compared. Check workload and event coverage
 before interpreting a delta. Different cohorts and imported ZIP baselines
 can show shared numeric deltas but never trigger advisory flags.
 
-The ZIP contains only `metrics.json`, with numeric or null metric values. It
-omits identifiers, outcome, benchmark, timestamps, notes and monetary cost.
-The Markdown, JSON, CSV and HTML can include private labels and sanitized notes;
-review before sharing. The harness writes files with mode `0600` in directories
-with mode `0700`.
+The ZIP is byte-compatible with Frontend Autopilot: a single stored
+`metrics.json` containing compact `{ "version": 1, "metrics": { ... } }`.
+Readers verify the canonical bytes and reject files over 4 KiB or summaries
+without a valid measurement. The key order is `wallMs`, `tokens`, `retries`,
+`chars`, `waitMs`, `retryMs`, `errors`, `peak`, `retryTokens`, `fixed`. The
+backend exports elapsed time, complete input-plus-output counters, and the
+number of error or interrupted rows in the observed timeline. Unsupported
+measurements are omitted; an explicit correction does not establish an agent
+retry. For an open run, the elapsed time ends at the last recorded event.
+Identifiers, outcome, benchmark, timestamps, notes, AIU, and monetary cost
+are not part of the ZIP. Regenerate older backend ZIPs before importing them.
+
+The shared CSV uses `time,kind,name,ms,status`, newest first, with CRLF row
+separators and blank cells for unknown values. Paired records use the activity
+start time and reported duration; run markers and private notes do not become
+timeline rows. The task-log JSON uses schema `1` and the frontend names for
+the header, timeline, agents, usage and timing. Missing frontend-only data,
+including loop calls, dispatch attempts, task files, visual fix rounds,
+component inventory and decision-wait timing, remains null or an empty
+collection as appropriate. Requests, prompts and transcripts are not exported.
+Use `report --format json` or the offline dashboard for backend-specific data
+such as OpenSpec identity, per-stage usage, AIU, and tariff-based cost. The
+files remain private (`0600`, directories `0700`); review before sharing.
 
 ## Usage and cost semantics
 

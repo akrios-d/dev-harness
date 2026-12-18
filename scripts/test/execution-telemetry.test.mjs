@@ -306,8 +306,11 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   assert.equal(comparison.rows.some((row) => row.key === 'inputTokens'), false);
 
   const log = run('task-log', '--record', recordPath, '--run', 'later');
-  assert.match(readFileSync(join(root, log['task-log.md']), 'utf8'), /Event timeline/);
-  assert.equal(JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8')).change, 'sample-change');
+  assert.match(readFileSync(join(root, log['task-log.md']), 'utf8'), /## Timeline/);
+  const taskLog = JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8'));
+  assert.equal(taskLog.schema, 1);
+  assert.equal(taskLog.run, 'later');
+  assert.equal(taskLog.change, undefined);
   const history = run('history');
   const html = readFileSync(join(root, history['index.html']), 'utf8');
   assert.match(html, /50\.0% \(1\/2\)/);
@@ -316,10 +319,15 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   assert.match(html, /Lost recorded PASS.*Recorded corrections.*Recorded error events/);
   const prefix = join(root, 'private/harness-telemetry/sample-change');
   assert.match(readFileSync(join(prefix, 'later/index.html'), 'utf8'), /&lt;script&gt;/);
-  assert.match(readFileSync(join(prefix, 'later/events.csv'), 'utf8'), /"'=1\+1 <script> ""sample"""/);
+  assert.equal(readFileSync(join(prefix, 'later/events.csv'), 'utf8'), [
+    'time,kind,name,ms,status',
+    `"${at(9)}","person","build","","ok"`,
+    `"${at(8)}","check","unit","","error"`,
+    `"${at(7)}","driver","build","","ok"`,
+  ].join('\r\n'));
   const zip = join(prefix, `${runId}/metrics.zip`);
   const baseline = readBaseline(zip);
-  assert.equal(baseline.metrics.inputTokens, null);
+  assert.equal(baseline.metrics.tokens, undefined);
   assert.equal(baseline.metrics.wallMs, 300000);
   assert.doesNotMatch(readFileSync(zip).toString('utf8'), /sample-change|US-001|R[eE][Pp][Oo]|PASS/);
   const imported = compare('--baseline', zip);
@@ -334,7 +342,7 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   valid[valid.length - 1] ^= 1;
   const invalid = join(prefix, 'invalid.zip');
   writeFileSync(invalid, valid);
-  assert.throws(() => readBaseline(invalid), /unmodified/);
+  assert.throws(() => readBaseline(invalid), /Invalid summary/);
 });
 
 test('rejects tracked run records and symlinked dashboard output', (t) => {

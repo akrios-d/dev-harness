@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "run": "fixture-run",
+  "generatedAt": "2026-01-01T00:00:02.000Z",
+  "partial": false,
+  "flow": {
+    "tasks": [],
+    "pending": null
+  },
+  "header": {
+    "request": null,
+    "playbook": null,
+    "result": "PASS",
+    "start": "2026-01-01T00:00:00.000Z",
+    "end": "2026-01-01T00:00:02.000Z",
+    "wallMs": 2000,
+    "calls": 1,
+    "callsSource": "rebuilt from driver.log and the task file times (run older than loop-calls.jsonl)",
+    "dispatches": 0,
+    "dispatchActions": 0,
+    "tool": "copilot",
+    "harness": "2.0.0",
+    "node": "v26.15.0",
+    "os": "darwin 27.3.0"
+  },
+  "inventory": {
+    "skills": [
+      {
+        "name": "fa-build-forms",
+        "bytes": 6525
+      },
+      {
+        "name": "fa-build-screen",
+        "bytes": 6233
+      },
+      {
+        "name": "fa-review-code",
+        "bytes": 5854
+      },
+      {
+        "name": "fa-build-ui-pieces",
+        "bytes": 5686
+      },
+      {
+        "name": "fa-build-api-client",
+        "bytes": 5330
+      },
+      {
+        "name": "fa-analyse",
+        "bytes": 4974
+      },
+      {
+        "name": "fa-mock-api",
+        "bytes": 4719
+      },
+      {
+        "name": "fa-plan-flow",
+        "bytes": 4652
+      },
+      {
+        "name": "fa-judge-fidelity",
+        "bytes": 3527
+      },
+      {
+        "name": "fa-validate-openapi",
+        "bytes": 3140
+      },
+      {
+        "name": "client-rules",
+        "bytes": 1383
+      },
+      {
+        "name": "fa-implement-story",
+        "bytes": 1025
+      },
+      {
+        "name": "fa-fix",
+        "bytes": 1005
+      },
+      {
+        "name": "fa-resume",
+        "bytes": 809
+      }
+    ],
+    "components": null,
+    "duplicateChars": 0,
+    "missing": 0
+  },
+  "timeline": [],
+  "agents": [],
+  "fixCycles": [],
+  "rounds": {},
+  "time": {
+    "wallMs": 2000,
+    "agentsMs": 0,
+    "scriptsMs": 0,
+    "personMs": 0,
+    "otherMs": 2000,
+    "pipelineMs": 0,
+    "longest": []
+  },
+  "tokens": {
+    "available": true,
+    "source": "synthetic-usage.json",
+    "metering": [
+      {
+        "agent": "lead",
+        "at": 1767225600000,
+        "attempt": null,
+        "how": "outside every dispatch",
+        "cacheRead": 3,
+        "model": "fixture-model",
+        "input": 30,
+        "output": 7,
+        "context": null,
+        "fixed": null,
+        "limit": null,
+        "usd": null
+      }
+    ],
+    "operations": [],
+    "spans": 1,
+    "calls": 1,
+    "perAgent": [
+      {
+        "agent": "lead",
+        "calls": 1,
+        "input": 30,
+        "output": 7,
+        "cacheRead": 3,
+        "cacheWrite": 0,
+        "reasoning": 0,
+        "models": [
+          "fixture-model"
+        ],
+        "how": [
+          "outside every dispatch"
+        ],
+        "attribution": "inferred"
+      }
+    ],
+    "total": {
+      "calls": 1,
+      "input": 30,
+      "output": 7,
+      "cacheRead": 3,
+      "cacheWrite": 0,
+      "reasoning": 0
+    }
+  },
+  "operations": [],
+  "look": []
+}

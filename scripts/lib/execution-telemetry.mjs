@@ -132,6 +132,7 @@ function usageCall(span, telemetry, identity) {
     stage: stage.value,
     gate: gate.value,
     agent: agentName,
+    agentSource: agent.value ? 'recorded agent interval' : agentName ? 'agent name on the span' : null,
     model,
     ...Object.fromEntries(METRICS.map((key) => [key, span[key] ?? null])),
     attribution: intervalFlags ? 'ambiguous' : stage.value || agentName || gate.value ? 'attributed' : 'run-only',
@@ -315,7 +316,12 @@ function groupCalls(calls, field, names = [], tariff = null) {
   return [...groups].map(([name, group]) => ({
     name: name ?? 'unassigned', ...(name == null ? { unassigned: true } : {}),
     calls: group.length || null, ...totalMetrics(group),
-    ...(field === 'agent' ? { costEstimate: estimateCost(group, tariff) } : {}),
+    ...(field === 'agent' ? {
+      costEstimate: estimateCost(group, tariff),
+      models: [...new Set(group.map((call) => call.model).filter(Boolean))],
+      how: name == null ? ['unassigned'] : [...new Set(group.map((call) => call.agentSource ?? 'recorded attribution'))],
+      attribution: group.length && group.every((call) => call.agentSource === 'agent name on the span') ? 'named' : 'inferred',
+    } : {}),
   }));
 }
 
@@ -394,6 +400,12 @@ function projectReport(telemetry, relPath, observed) {
     byAgent: groupCalls(telemetry.usage.calls, 'agent',
       [...new Set(telemetry.events.filter((event) => event.kind === 'agent-start').map((event) => event.agent))],
       telemetry.usage.tariff),
+    metering: telemetry.usage.calls.map((call) => ({
+      agent: call.agent ?? 'unassigned', at: Date.parse(call.at), attempt: null,
+      how: call.agentSource ?? (call.agent ? 'recorded attribution' : 'unassigned'),
+      cacheRead: call.cacheReadTokens, model: call.model, input: call.inputTokens, output: call.outputTokens,
+      context: null, fixed: null, limit: null, usd: null,
+    })),
     costEstimate: telemetry.usage.costEstimate ?? { status: 'unavailable', amount: null, currency: null, effectiveDate: null },
   };
   return {

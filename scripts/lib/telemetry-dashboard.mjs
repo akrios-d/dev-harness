@@ -1,12 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { listReports, renderReport, TELEMETRY_DIR } from './execution-telemetry.mjs';
+import { listReports, TELEMETRY_DIR } from './execution-telemetry.mjs';
 import { ensurePrivateDirectories, privateFile, writePrivateFile } from './private-store.mjs';
 import { buildHistory, compareReports, METRIC_LABELS, runMetrics } from './telemetry-insights.mjs';
 import { MAX_BASELINE_BYTES, metricsZip, parseMetricsZip } from './telemetry-zip.mjs';
+import { buildTaskLog, eventCsv, renderTaskLog, serializeTaskLog, sharedMetrics } from './telemetry-task-log.mjs';
 
 const EVENT_COLUMNS = ['at', 'kind', 'stage', 'gate', 'agent', 'activity', 'actor', 'status', 'outcome', 'cycle', 'durationMs', 'note'];
-const numeric = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const display = (value) => value ?? 'unavailable';
 const escapeHtml = (value) => String(display(value)).replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -19,35 +19,10 @@ const flags = (comparison) => [
   ...(comparison?.rows.filter((row) => row.regressed).map((row) => row.label) ?? []),
 ];
 
-function eventCsv(report) {
-  const cell = (value) => {
-    const text = String(value ?? '');
-    const safe = /^\s*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
-    return `"${safe.replaceAll('"', '""')}"`;
-  };
-  return ['id', ...EVENT_COLUMNS].join(',') + '\r\n' + report.events.map((event) => (
-    [event.id, ...EVENT_COLUMNS.map((key) => event[key])].map(cell).join(',')
-  )).join('\r\n') + '\r\n';
-}
-
-function numericSummary(report) {
-  const values = runMetrics(report);
-  return { schemaVersion: 1, metrics: Object.fromEntries(Object.keys(METRIC_LABELS).map((key) => (
-    [key, numeric(values[key]) ? values[key] : null]
-  ))) };
-}
-
 export function readBaseline(file) {
   const stat = statSync(file);
   if (!stat.isFile() || stat.size > MAX_BASELINE_BYTES) throw new Error('baseline must be a small telemetry metrics ZIP');
-  const summary = parseMetricsZip(readFileSync(file));
-  const keys = Object.keys(METRIC_LABELS);
-  if (!summary || summary.schemaVersion !== 1 || Object.keys(summary).length !== 2 || !summary.metrics
-    || Object.keys(summary.metrics).length !== keys.length
-    || !keys.every((key) => Object.hasOwn(summary.metrics, key) && (summary.metrics[key] === null || numeric(summary.metrics[key])))) {
-    throw new Error('baseline contains unsupported metrics');
-  }
-  return summary;
+  return parseMetricsZip(readFileSync(file));
 }
 
 function writeArtifacts(root, dir, artifacts) {
@@ -138,19 +113,25 @@ ${details('Recorded gate results', gates)}
 ${details('Event timeline (latest first)', table(EVENT_COLUMNS, [...report.events].reverse().map((event) => EVENT_COLUMNS.map((key) => event[key]))), true)}`);
 }
 
+function taskLogFiles(report) {
+  const log = buildTaskLog(report);
+  return {
+    'task-log.md': renderTaskLog(log, `${artifactDir(report)}/task-log.json`),
+    'task-log.json': serializeTaskLog(log),
+  };
+}
+
 export function writeTaskLog(root, report) {
-  return writeArtifacts(root, artifactDir(report), {
-    'task-log.md': renderReport(report), 'task-log.json': `${JSON.stringify(report, null, 2)}\n`,
-  });
+  return writeArtifacts(root, artifactDir(report), taskLogFiles(report));
 }
 
 export function publishDashboard(root, report, { previous = null, baseline = null } = {}) {
   const comparison = previous || baseline ? compareReports(previous, report, baseline) : null;
   return writeArtifacts(root, artifactDir(report), {
-    'task-log.md': renderReport(report), 'task-log.json': `${JSON.stringify(report, null, 2)}\n`,
+    ...taskLogFiles(report),
     'index.html': runPage(report, comparison, previous),
     'events.csv': eventCsv(report),
-    'metrics.zip': metricsZip(numericSummary(report)),
+    'metrics.zip': metricsZip(sharedMetrics(report)),
   });
 }
 
