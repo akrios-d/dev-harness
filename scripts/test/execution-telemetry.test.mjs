@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildReport, importCopilotOtel, importNormalizedUsage, recordEvent, startRun } from '../lib/execution-telemetry.mjs';
+import { buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, startRun } from '../lib/execution-telemetry.mjs';
+import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
+import { readBaseline } from '../lib/telemetry-dashboard.mjs';
 
 const rootHarness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -92,6 +94,9 @@ test('requires a closed run and associates imported usage only with unique activ
   assert.equal(report.usage.byGate.find((item) => item.name === 'unit-tests').calls, 1);
   assert.equal(report.usage.totals.inputTokens, null, 'a missing input metric is not silently treated as zero');
   assert.equal(report.usage.totals.outputTokens, 24, 'a reported zero remains a real zero in the sum');
+  assert.equal(report.usage.byAgent[0].name, 'backend-agent');
+  assert.equal(report.usage.byAgent[0].inputTokens, null);
+  assert.equal(report.usage.byAgent[0].outputTokens, 24);
   assert.equal(report.gates[0].status, 'go');
   assert.equal(report.gates[0].durationMs, 60000);
   assert.equal(report.stages[0].durationMs, 300000);
@@ -129,6 +134,7 @@ test('distinguishes an explicitly reported zero from unavailable usage and estim
   assert.deepEqual(report.usage.costEstimate, {
     status: 'estimated', amount: 0, currency: 'USD', effectiveDate: '2026-01-01',
   });
+  assert.deepEqual(report.usage.byAgent[0].costEstimate, report.usage.costEstimate);
 });
 
 test('rejects private or prompt-like notes and never logs full prompts', (t) => {
@@ -236,4 +242,155 @@ test('CLI help documents conditional event requirements and rejects missing end 
   assert.match(end.stderr, /--outcome is required/);
   const help = run(['--help']);
   assert.match(help.stdout, /stage-end, agent-end and gate-end need --outcome/);
+});
+
+test('keeps overlapping agent intervals unassigned and does not report zero calls for uncovered agents', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0) });
+  for (const [kind, timestamp] of [['agent-start', at(1)], ['agent-end', at(3)]]) {
+    for (const activity of ['one', 'two']) {
+      recordEvent({ ...common, kind, at: timestamp, stage: 'build', agent: 'backend', activity, outcome: 'complete' });
+    }
+  }
+  recordEvent({ ...common, kind: 'run-end', at: at(4) });
+  const file = join(root, 'usage.json');
+  writeFileSync(file, JSON.stringify(call(at(2), { 'gen_ai.agent.name': 'backend', 'gen_ai.usage.output_tokens': 0 })));
+  importCopilotOtel({ ...common, file });
+  const { byAgent } = buildReport(common).usage;
+  assert.deepEqual(byAgent.map(({ name, calls, outputTokens }) => [name, calls, outputTokens]), [
+    ['backend', null, null], ['unassigned', 1, 0],
+  ]);
+});
+
+test('publishes private task logs, offline history and a numeric-only baseline without imported advisories', (t) => {
+  const root = project(t);
+  const record = { us: 'US-001', repo: 'backend', changeId: 'sample-change', contractVersion: '1.0.0' };
+  writeFileSync(join(root, recordPath), JSON.stringify(record));
+  const cli = join(rootHarness, 'scripts/execution-telemetry.mjs');
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0), benchmark: 'sample' });
+  snapshotChanges({ root, record, runId });
+  assert.equal(checkChanges({ root, record, runId }).status, 'clear');
+  recordEvent({ ...common, kind: 'run-end', at: at(5), outcome: 'PASS' });
+  const later = { ...common, runId: 'later' };
+  startRun({ ...later, at: at(6), benchmark: 'sample' });
+  recordEvent({ ...later, kind: 'correction', stage: 'build', outcome: 'retry', cycle: 1, at: at(7) });
+  recordEvent({ ...later, kind: 'gate', stage: 'gates', gate: 'unit', status: 'no-go', at: at(8) });
+  recordEvent({ ...later, kind: 'decision', stage: 'build', note: '=1+1 <script> "sample"', at: at(9) });
+  recordEvent({ ...later, kind: 'run-end', outcome: 'FAIL', at: at(12) });
+  startRun({ ...common, runId: 'legacy-outcome', at: at(13), benchmark: 'other' });
+  recordEvent({ ...common, runId: 'legacy-outcome', kind: 'run-end', at: at(14) });
+  const compare = (...args) => run('compare', '--record', recordPath, '--run', 'later', '--format', 'json', ...args);
+  const comparison = compare('--against', runId);
+  assert.equal(comparison.lostPass, true);
+  assert.deepEqual(comparison.rows.filter((row) => row.regressed).map((row) => row.key), ['wallMs', 'retries', 'errors']);
+  assert.equal(compare('--against', 'legacy-outcome').compatible, false);
+  assert.equal(comparison.rows.some((row) => row.key === 'inputTokens'), false);
+
+  const log = run('task-log', '--record', recordPath, '--run', 'later');
+  assert.match(readFileSync(join(root, log['task-log.md']), 'utf8'), /Event timeline/);
+  assert.equal(JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8')).changeId, 'sample-change');
+  const history = run('history');
+  const html = readFileSync(join(root, history['index.html']), 'utf8');
+  assert.match(html, /50\.0% \(1\/2\)/);
+  assert.match(html, /Median wall time: 300000 ms/);
+  assert.match(html, /change-sample-change\/later\/index\.html/);
+  assert.match(html, /Lost recorded PASS.*Recorded corrections.*Recorded error events/);
+  const prefix = join(root, 'private/harness-telemetry/change-sample-change');
+  assert.match(readFileSync(join(prefix, 'later/index.html'), 'utf8'), /&lt;script&gt;/);
+  assert.match(readFileSync(join(prefix, 'later/events.csv'), 'utf8'), /"'=1\+1 <script> ""sample"""/);
+  const zip = join(prefix, `${runId}/metrics.zip`);
+  const baseline = readBaseline(zip);
+  assert.equal(baseline.metrics.inputTokens, null);
+  assert.equal(baseline.metrics.wallMs, 300000);
+  assert.doesNotMatch(readFileSync(zip).toString('utf8'), /sample-change|US-001|R[eE][Pp][Oo]|PASS/);
+  const imported = compare('--baseline', zip);
+  assert.equal(imported.importedBaseline, true);
+  assert.equal(imported.lostPass, false);
+  assert.equal(imported.rows.some((row) => row.regressed), false);
+  for (const name of ['metrics.zip', 'index.html', 'events.csv', 'task-log.json', 'task-log.md']) {
+    assert.equal(statSync(join(prefix, 'later', name)).mode & 0o777, 0o600);
+  }
+  assert.equal(statSync(join(prefix, 'later')).mode & 0o777, 0o700);
+  const valid = readFileSync(zip);
+  valid[valid.length - 1] ^= 1;
+  const invalid = join(prefix, 'invalid.zip');
+  writeFileSync(invalid, valid);
+  assert.throws(() => readBaseline(invalid), /unmodified/);
+});
+
+test('rejects tracked run records and symlinked dashboard output', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  execFileSync('git', ['-C', root, 'add', '-f', '--', recordPath]);
+  assert.throws(() => startRun(common), /not ignored by git/);
+  execFileSync('git', ['-C', root, 'rm', '-q', '--cached', '-f', '--', recordPath]);
+  const { file } = startRun(common);
+  const target = join(root, file.slice(0, -5));
+  mkdirSync(target);
+  const outside = join(root, 'outside.html');
+  symlinkSync(outside, join(target, 'index.html'));
+  const result = spawnSync(process.execPath, [join(rootHarness, 'scripts/execution-telemetry.mjs'),
+    'dashboard', '--record', recordPath, '--run', runId], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /symlink/);
+  assert.equal(existsSync(outside), false);
+});
+
+test('observes gate runner failures without changing its result or persisting arguments', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  const { activityFile } = startRun(common);
+  const result = spawnSync(process.execPath, [join(rootHarness, 'gates/run.mjs'), '--stack', 'do-not-log-this'], {
+    cwd: root, env: { ...process.env, HARNESS_ACTIVITY: activityFile }, encoding: 'utf8',
+  });
+  assert.equal(result.status, 2);
+  recordEvent({ ...common, kind: 'run-end' });
+  const { events, gates } = buildReport(common);
+  assert.deepEqual(events.filter((event) => event.kind.startsWith('observed-')).map((event) => [event.kind, event.activity, event.status]), [
+    ['observed-start', 'run', null], ['observed-end', 'run', 'error'],
+  ]);
+  assert.equal(gates.length, 0, 'observed command exit does not create gate evidence');
+  const sink = join(root, activityFile);
+  assert.equal(statSync(sink).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(sink, 'utf8'), /do-not-log-this/);
+});
+
+test('imports only in-window Devin request metrics, deduplicated without retaining identifiers or prompt text', {
+  skip: !process.getBuiltinModule?.('node:sqlite'),
+}, (t) => {
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const root = project(t);
+  finishedRun(root);
+  const file = join(root, 'local.db');
+  const db = new DatabaseSync(file);
+  db.exec('CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, chat_message TEXT)');
+  const insert = db.prepare('INSERT INTO message_nodes (session_id, chat_message) VALUES (?, ?)');
+  const add = (request_id, started_generation_at, metrics, session = 'private-session') => insert.run(session, JSON.stringify({
+    content: 'private-prompt', metadata: { request_id, started_generation_at, generation_model: 'sample-model', metrics },
+  }));
+  add('private-request', at(3), {});
+  add('private-request', at(3), { context_input_tokens: 8, output_tokens: 0 });
+  add('private-request', at(3), {});
+  add('outside-window', at(8), { context_input_tokens: 100 });
+  add('another-request', at(3), { context_input_tokens: 100 }, 'other-session');
+  db.close();
+  const before = readFileSync(file);
+  const common = { root, recordPath, runId };
+  importDevinLocal({ ...common, file, session: 'private-session' });
+  const report = buildReport(common);
+  assert.equal(report.usage.source, 'devin-local');
+  assert.equal(report.usage.byAgent[0].inputTokens, 8);
+  assert.equal(report.usage.byAgent[0].outputTokens, 0);
+  assert.equal(report.usage.byAgent[0].cacheReadTokens, null);
+  assert.equal(report.usage.byAgent[0].totalNanoAiu, null);
+  assert.equal(report.usage.importedCallCount, 1);
+  assert.deepEqual(readFileSync(file), before);
+  assert.doesNotMatch(readFileSync(join(root, report.file), 'utf8'), /private-prompt|private-session|private-request|local\.db/);
 });

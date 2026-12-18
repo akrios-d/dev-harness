@@ -19,6 +19,10 @@ import { checkObservability, checkObservabilityEvidence } from './observability.
 import { checkSensitiveData, checkSensitiveIntegrationsEvidence } from './sensitive-data.mjs';
 import { checkConventionalCommit } from './conventional-commit.mjs';
 import { MODES, detectMode, backendModePreflight, checkNoCommittedGeneratedJava } from './contracts-mode.mjs';
+import { observeActivity } from '../scripts/lib/execution-activity.mjs';
+
+const finish = observeActivity('gate', 'run');
+process.once('exit', (code) => finish(code === 0 ? 'ok' : 'error'));
 
 const args = process.argv.slice(2);
 const stack = args[args.indexOf('--stack') + 1];
@@ -32,7 +36,9 @@ const mode = ['java', 'angular'].includes(stack) ? detectMode(stack, root, expli
 const results = [];
 
 function cmd(name, command, argv) {
+  const finishCommand = observeActivity('gate', name);
   const r = spawnSync(command, argv, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  finishCommand(r.status === 0 ? 'ok' : 'error');
   results.push({ name, ok: r.status === 0 });
 }
 

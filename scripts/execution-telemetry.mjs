@@ -3,24 +3,33 @@ import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  buildReport, importCopilotOtel, importNormalizedUsage, recordEvent, renderReport, startRun,
+  buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, renderReport, startRun,
 } from './lib/execution-telemetry.mjs';
+import { publishDashboard, publishHistory, readBaseline, renderComparison, writeTaskLog } from './lib/telemetry-dashboard.mjs';
+import { compareReports } from './lib/telemetry-insights.mjs';
 
 const USAGE = `Usage:
-  node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id>
+  node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id> [--benchmark <id>]
   node scripts/execution-telemetry.mjs event --root <repo> --record <run-record.json> --run <run-id> --kind <kind> --stage <id> [--activity <id>] [--gate <id>] [--agent <id>] [--status <status>] [--outcome <id>] [--cycle <n>] [--actor <id>] [--note <sanitized-summary>]
   node scripts/execution-telemetry.mjs import-copilot-otel --root <repo> --record <run-record.json> --run <run-id> --file <export.json|jsonl> [--tariff <tariff.json>]
   node scripts/execution-telemetry.mjs import-normalized --root <repo> --record <run-record.json> --run <run-id> --file <assistant-usage.json|jsonl> [--tariff <tariff.json>]
+  node scripts/execution-telemetry.mjs import-devin-local --root <repo> --record <run-record.json> --run <run-id> [--tariff <tariff.json>]
   node scripts/execution-telemetry.mjs report --root <repo> --record <run-record.json> --run <run-id> [--format markdown|json]
+  node scripts/execution-telemetry.mjs task-log --root <repo> --record <run-record.json> --run <run-id>
+  node scripts/execution-telemetry.mjs dashboard --root <repo> --record <run-record.json> --run <run-id> [--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>]
+  node scripts/execution-telemetry.mjs compare --root <repo> --record <run-record.json> --run <run-id> (--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>) [--format markdown|json]
+  node scripts/execution-telemetry.mjs history --root <repo>
 
-Run-record: requires us in US-* format and repo=backend|frontend|contracts.
+Run-record: requires us in US-* format and repo=backend|frontend|contracts; accepts changeId for OpenSpec runs.
 Required event fields: stage-start/end need --stage and --activity; stage-end, agent-end and gate-end need --outcome; agent-start/end also need --agent and --activity; gate-start/end need --gate and --activity; gate/gate-end need --status; correction needs --cycle.
 Events: run-end, stage-start/end, agent-start/end, gate-start/end, decision, gate, correction, human-intervention.
+Run-end optionally records --outcome PASS|PARTIAL|FAIL|BLOCKED for advisory history, not approval.
 All telemetry is written under private/harness-telemetry/ and linked from the run-record.`;
 
 const VALUE_OPTIONS = new Set([
   '--root', '--record', '--run', '--kind', '--stage', '--gate', '--agent', '--activity', '--status',
   '--outcome', '--cycle', '--actor', '--note', '--file', '--tariff', '--format', '--at',
+  '--benchmark', '--against', '--against-record', '--baseline',
 ]);
 
 function parseArgs(argv) {
@@ -44,17 +53,39 @@ function required(options, key) {
   return options[key];
 }
 
+function printReport(result, format, render) {
+  if (format === 'json') console.log(JSON.stringify(result, null, 2));
+  else if (format === 'markdown' || !format) console.log(render(result));
+  else throw new Error('--format must be markdown or json');
+  return 0;
+}
+
+function comparisonInputs(common, o) {
+  if ((o.baseline && o.against) || (o['against-record'] && !o.against)) {
+    throw new Error('choose --against (with optional --against-record) or --baseline');
+  }
+  return {
+    previous: o.against ? buildReport({ ...common, recordPath: o['against-record'] ?? common.recordPath, runId: o.against }) : null,
+    baseline: o.baseline ? readBaseline(resolve(o.baseline)) : null,
+  };
+}
+
 export function main(argv = process.argv.slice(2)) {
   try {
     const parsed = parseArgs(argv);
     if (parsed.help || !parsed.command) { console.log(USAGE); return 0; }
     const o = parsed.options;
-    const common = { root: resolve(o.root ?? process.cwd()), recordPath: required(o, 'record'), runId: required(o, 'run') };
+    const root = resolve(o.root ?? process.cwd());
+    if (parsed.command === 'history') {
+      console.log(JSON.stringify(publishHistory(root)));
+      return 0;
+    }
+    const common = { root, recordPath: required(o, 'record'), runId: required(o, 'run') };
     let result;
     if (parsed.command === 'start') {
-      result = startRun({ root: common.root, recordPath: common.recordPath, runId: common.runId, at: o.at });
+      result = startRun({ ...common, at: o.at, benchmark: o.benchmark });
     } else if (parsed.command === 'event') {
-      result = recordEvent({ ...common, ...o });
+      result = recordEvent({ ...o, ...common });
     } else if (parsed.command === 'import-copilot-otel') {
       required(o, 'file');
       if (!existsSync(o.file)) throw new Error(`usage export does not exist: ${o.file}`);
@@ -63,12 +94,19 @@ export function main(argv = process.argv.slice(2)) {
       required(o, 'file');
       if (!existsSync(o.file)) throw new Error(`normalized usage export does not exist: ${o.file}`);
       result = importNormalizedUsage({ ...common, file: resolve(o.file), tariff: o.tariff ? resolve(o.tariff) : null, at: o.at });
+    } else if (parsed.command === 'import-devin-local') {
+      result = importDevinLocal({ ...common, file: process.env.HARNESS_DEVIN_DB, session: process.env.HARNESS_DEVIN_SESSION,
+        tariff: o.tariff ? resolve(o.tariff) : null, at: o.at });
     } else if (parsed.command === 'report') {
-      result = buildReport(common);
-      if (o.format === 'json') console.log(JSON.stringify(result, null, 2));
-      else if (o.format === 'markdown' || !o.format) console.log(renderReport(result));
-      else throw new Error('--format must be markdown or json');
-      return 0;
+      return printReport(buildReport(common), o.format, renderReport);
+    } else if (parsed.command === 'task-log') {
+      result = writeTaskLog(root, buildReport(common));
+    } else if (parsed.command === 'dashboard') {
+      result = publishDashboard(root, buildReport(common), comparisonInputs(common, o));
+    } else if (parsed.command === 'compare') {
+      const { previous, baseline } = comparisonInputs(common, o);
+      if (!previous && !baseline) throw new Error('compare requires --against or --baseline');
+      return printReport(compareReports(previous, buildReport(common), baseline), o.format, renderComparison);
     } else {
       throw new Error(`unknown command: ${parsed.command}`);
     }

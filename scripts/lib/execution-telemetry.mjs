@@ -1,19 +1,20 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync,
-} from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { modelCalls, parseCopilotOtel } from './usage/copilot-otel.mjs';
 import { modelUsageRecords, parseNormalizedUsage } from './usage/normalized-records.mjs';
-import { ensurePrivateDirectories } from './private-store.mjs';
+import { readDevinUsage } from './usage/devin-local.mjs';
+import { activityPath, readActivity } from './execution-activity.mjs';
+import { ensurePrivateDirectories, privateFile, readPrivateJson, writePrivateJson } from './private-store.mjs';
 
 const SCHEMA_VERSION = 1;
-const DEFAULT_DIR = 'private/harness-telemetry';
+export const TELEMETRY_DIR = 'private/harness-telemetry';
 const METRICS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens', 'totalNanoAiu', 'reportedDurationMs'];
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const US_ID = /^US-[A-Za-z0-9-]{1,60}$/;
+const CHANGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RUN_OUTCOMES = ['PASS', 'PARTIAL', 'FAIL', 'BLOCKED'];
 
 const fail = (message) => { throw new Error(message); };
 const iso = (value) => {
@@ -54,65 +55,34 @@ function label(value, name, optional = false) {
 function recordIdentity(record) {
   if (!record || typeof record !== 'object' || !US_ID.test(record.us ?? '')) fail('run-record must contain a valid us identifier');
   if (!['backend', 'frontend', 'contracts'].includes(record.repo)) fail('run-record repo must be backend, frontend or contracts');
-  return { us: record.us, repo: record.repo, contractVersion: record.contractVersion ?? null };
-}
-
-function pathInside(root, file, labelName) {
-  const absolute = resolve(root, file);
-  const rel = relative(root, absolute);
-  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) fail(`${labelName} must be inside --root`);
-  return absolute;
-}
-
-function assertNoSymlink(root, path) {
-  let current = resolve(root);
-  if (existsSync(current) && lstatSync(current).isSymbolicLink()) fail(`refusing to write through symlink: ${current}`);
-  const rel = relative(current, resolve(path));
-  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) fail('write path must be inside --root');
-  for (const part of rel.split(sep)) {
-    if (!part || part === '.') continue;
-    current = join(current, part);
-    if (existsSync(current) && lstatSync(current).isSymbolicLink()) fail(`refusing to write through symlink: ${current}`);
+  const { changeId } = record;
+  if (changeId != null && (typeof changeId !== 'string' || changeId.length > 80 || !CHANGE_ID.test(changeId))) {
+    fail('run-record changeId must be an OpenSpec change identifier in kebab-case');
   }
-}
-
-function ignoredByGit(root, relPath) {
-  try {
-    execFileSync('git', ['-C', root, 'check-ignore', '-q', '--no-index', '--', relPath], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function atomicJson(file, value) {
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-  renameSync(temp, file);
+  return { us: record.us, repo: record.repo, contractVersion: record.contractVersion ?? null, ...(changeId == null ? {} : { changeId }) };
 }
 
 function recordFile(root, path) {
-  const file = pathInside(root, path, '--record');
-  assertNoSymlink(root, file);
-  if (!existsSync(file)) fail(`run-record does not exist: ${path}`);
+  const { file, relativePath } = privateFile(root, path);
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) fail(`run-record must be an existing regular file: ${path}`);
   const record = readJson(file, '--record');
-  return { file, record, identity: recordIdentity(record), root };
+  return { file, relativePath, record, identity: recordIdentity(record), root };
 }
 
 function telemetryLocation(root, record, runId) {
   if (!RUN_ID.test(runId ?? '')) fail('--run must be a short identifier');
-  const relPath = `${DEFAULT_DIR}/${record.us}/${runId}.json`;
-  if (!ignoredByGit(root, relPath)) fail(`refusing to write telemetry: ${relPath} is not ignored by git`);
-  const file = pathInside(root, relPath, 'telemetry path');
-  assertNoSymlink(root, file);
+  const relPath = `${TELEMETRY_DIR}/${scopeDirectory(record)}/${runId}.json`;
+  const { file } = privateFile(root, relPath);
   return { file, relPath };
 }
+
+const scopeDirectory = (identity) => identity.changeId ? `change-${identity.changeId}` : identity.us;
 
 function save(recordInfo, telemetry, file, relPath) {
   telemetry.updatedAt = new Date().toISOString();
   ensurePrivateDirectories(recordInfo.root, relPath);
-  atomicJson(file, telemetry);
+  ensurePrivateDirectories(recordInfo.root, recordInfo.relativePath);
+  writePrivateJson(file, telemetry);
   const record = recordInfo.record;
   const refs = record.executionTelemetry?.runs ?? [];
   const next = refs.filter((item) => item.runId !== telemetry.runId);
@@ -125,14 +95,16 @@ function save(recordInfo, telemetry, file, relPath) {
     endedAt: telemetry.endedAt,
   });
   record.executionTelemetry = { ...(record.executionTelemetry ?? {}), runs: next };
-  atomicJson(recordInfo.file, record);
+  writePrivateJson(recordInfo.file, record);
 }
 
-function freshTelemetry(identity, runId, at) {
+function freshTelemetry(identity, runId, at, benchmark) {
   return {
     schemaVersion: SCHEMA_VERSION,
     runId,
     userStory: identity,
+    benchmark,
+    outcome: null,
     startedAt: at,
     endedAt: null,
     events: [{ id: 'event-1', at, kind: 'run-start', actor: 'system', stage: null, gate: null, agent: null, activity: null, outcome: null, status: null, cycle: null, durationMs: null, note: null }],
@@ -149,8 +121,7 @@ function matchInterval(telemetry, kind, at, field) {
   const active = starts.filter((start) => !telemetry.events.some((event) => (
     event.kind === `${kind}-end` && event.activity === start.activity && Date.parse(event.at) <= at
   )));
-  const labels = [...new Set(active.map((event) => event[field]).filter(Boolean))];
-  return labels.length === 1 ? { value: labels[0], ambiguous: false } : { value: null, ambiguous: labels.length > 1 };
+  return active.length === 1 ? { value: active[0][field], ambiguous: false } : { value: null, ambiguous: active.length > 1 };
 }
 
 function usageCall(span, telemetry, identity) {
@@ -160,21 +131,23 @@ function usageCall(span, telemetry, identity) {
   const gate = matchInterval(telemetry, 'gate', at, 'gate');
   const intervalFlags = [stage, agent, gate].filter((item) => item.ambiguous).length;
   const model = typeof span.model === 'string' && LABEL.test(span.model) ? span.model : null;
+  const agentName = agent.value ?? (!agent.ambiguous && typeof span.agent === 'string' && LABEL.test(span.agent) ? span.agent : null);
   return {
     at: new Date(at).toISOString(),
     userStory: identity.us,
     stage: stage.value,
     gate: gate.value,
-    agent: agent.value ?? (typeof span.agent === 'string' && LABEL.test(span.agent) ? span.agent : null),
+    agent: agentName,
     model,
     ...Object.fromEntries(METRICS.map((key) => [key, span[key] ?? null])),
-    attribution: intervalFlags ? 'ambiguous' : stage.value || agent.value || gate.value ? 'attributed' : 'run-only',
+    attribution: intervalFlags ? 'ambiguous' : stage.value || agentName || gate.value ? 'attributed' : 'run-only',
   };
 }
 
 function sumMetric(calls, key) {
   if (!calls.length || calls.some((call) => call[key] == null)) return null;
-  return calls.reduce((sum, call) => sum + call[key], 0);
+  const sum = calls.reduce((sum, call) => sum + call[key], 0);
+  return Number.isFinite(sum) ? sum : null;
 }
 
 function totalMetrics(calls) {
@@ -208,30 +181,29 @@ function estimateCost(calls, tariff) {
     return { status: 'unavailable', amount: null, currency: tariff.currency, effectiveDate: tariff.effectiveDate };
   }
   const amount = input * tariff.inputPerMillion / 1_000_000 + output * tariff.outputPerMillion / 1_000_000;
-  return { status: 'estimated', amount: Number(amount.toFixed(8)), currency: tariff.currency, effectiveDate: tariff.effectiveDate };
+  return {
+    status: Number.isFinite(amount) ? 'estimated' : 'unavailable',
+    amount: Number.isFinite(amount) ? Number(amount.toFixed(8)) : null,
+    currency: tariff.currency,
+    effectiveDate: tariff.effectiveDate,
+  };
 }
 
-export function startRun({ root = process.cwd(), recordPath, runId, at = new Date().toISOString() }) {
+export function startRun({ root = process.cwd(), recordPath, runId, at = new Date().toISOString(), benchmark }) {
   const base = resolve(root);
   const recordInfo = recordFile(base, recordPath);
   const atIso = iso(at);
   const { file, relPath } = telemetryLocation(base, recordInfo.identity, runId);
   if (existsSync(file)) fail(`run already exists: ${runId}`);
-  assertNoSymlink(base, file);
-  const telemetry = freshTelemetry(recordInfo.identity, runId, atIso);
+  const telemetry = freshTelemetry(recordInfo.identity, runId, atIso, label(benchmark, '--benchmark', true));
   save(recordInfo, telemetry, file, relPath);
-  return { file: relPath, runId, startedAt: atIso };
+  return { file: relPath, activityFile: activityPath(relPath), runId, startedAt: atIso };
 }
 
 export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at = new Date().toISOString(), ...input }) {
   const base = resolve(root);
   const recordInfo = recordFile(base, recordPath);
-  const { file, relPath } = telemetryLocation(base, recordInfo.identity, runId);
-  if (!existsSync(file)) fail(`no telemetry run ${runId}; start it first`);
-  ensurePrivateDirectories(base, relPath);
-  const telemetry = readJson(file, 'telemetry');
-  if (telemetry.schemaVersion !== SCHEMA_VERSION || telemetry.runId !== runId) fail('telemetry schema or run id mismatch');
-  if (JSON.stringify(telemetry.userStory) !== JSON.stringify(recordInfo.identity)) fail('run-record identity does not match telemetry');
+  const { file, relPath, telemetry } = loadRun(base, recordInfo.identity, runId);
   if (telemetry.endedAt) fail(`run ${runId} is already closed`);
   if (telemetry.events.length >= 10000) fail('run event limit reached');
   const atIso = iso(at);
@@ -239,13 +211,16 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
   const start = Date.parse(telemetry.startedAt);
   if (time < start) fail('event timestamp is before run start');
   if (kind === 'run-end') {
-    if (time < Date.parse(telemetry.events.at(-1).at)) fail('run-end timestamp is before the latest event');
+    if (telemetry.events.some((event) => time < Date.parse(event.at))) fail('run-end timestamp is before the latest event');
+    const outcome = label(input.outcome, '--outcome', true)?.toUpperCase() ?? null;
+    if (outcome != null && !RUN_OUTCOMES.includes(outcome)) fail('run outcome must be PASS, PARTIAL, FAIL or BLOCKED');
     const open = telemetry.events.filter((event) => /^(stage|agent|gate)-start$/.test(event.kind)).filter((event) => (
       !telemetry.events.some((candidate) => candidate.kind === event.kind.replace('-start', '-end') && candidate.activity === event.activity)
     ));
     if (open.length) fail(`cannot end run with open activities: ${open.map((event) => event.activity).join(', ')}`);
-    telemetry.events.push({ id: `event-${telemetry.events.length + 1}`, at: atIso, kind, actor: 'system', stage: null, gate: null, agent: null, activity: null, outcome: null, status: null, cycle: null, durationMs: time - start, note: null });
+    telemetry.events.push({ id: `event-${telemetry.events.length + 1}`, at: atIso, kind, actor: 'system', stage: null, gate: null, agent: null, activity: null, outcome, status: null, cycle: null, durationMs: time - start, note: null });
     telemetry.endedAt = atIso;
+    telemetry.outcome = outcome;
     save(recordInfo, telemetry, file, relPath);
     return { runId, endedAt: atIso, durationMs: time - start };
   }
@@ -274,6 +249,7 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
     const category = kind.slice(0, -4);
     const startEvent = latestEvent(telemetry, `${category}-start`, activity);
     if (!startEvent || telemetry.events.some((event) => event.kind === kind && event.activity === activity)) fail(`no open ${category} activity: ${activity}`);
+    if (startEvent.stage !== stage || startEvent[category] !== { stage, agent, gate }[category]) fail(`end labels do not match start for ${activity}`);
     if (Date.parse(startEvent.at) > time) fail('activity end is before its start');
     durationMs = time - Date.parse(startEvent.at);
   }
@@ -285,64 +261,24 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
   return { runId, eventId: `event-${telemetry.events.length}`, kind, at: atIso, durationMs };
 }
 
-export function importCopilotOtel({ root = process.cwd(), recordPath, runId, file: usagePath, tariff: tariffPath = null, at = new Date().toISOString() }) {
+function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPath = null, at = new Date().toISOString() }, source, load) {
   const base = resolve(root);
   const recordInfo = recordFile(base, recordPath);
-  const { file, relPath } = telemetryLocation(base, recordInfo.identity, runId);
-  if (!existsSync(file)) fail(`no telemetry run ${runId}; start it first`);
-  if (!existsSync(usagePath)) fail(`usage export does not exist: ${usagePath}`);
-  const telemetry = readJson(file, 'telemetry');
-  if (JSON.stringify(telemetry.userStory) !== JSON.stringify(recordInfo.identity)) fail('run-record identity does not match telemetry');
+  const { file, relPath, telemetry } = loadRun(base, recordInfo.identity, runId);
   if (telemetry.endedAt == null) fail('usage import requires a closed run (run-start and run-end events)');
   if (telemetry.usage.imports.length) fail('usage was already imported for this run; start a new run to avoid duplicate attribution');
   const runStart = Date.parse(telemetry.startedAt);
   const runEnd = Date.parse(telemetry.endedAt);
-  const spans = parseCopilotOtel(readFileSync(usagePath, 'utf8'));
-  const calls = modelCalls(spans).filter((span) => span.at >= runStart && span.at <= runEnd).map((span) => usageCall(span, telemetry, recordInfo.identity));
-  if (calls.length > 5000) fail('usage import exceeds the 5000-call limit');
-  const tariff = tariffPath ? tariffData(tariffPath) : null;
-  const digest = createHash('sha256').update(readFileSync(usagePath)).digest('hex');
-  telemetry.usage = {
-    status: calls.length ? 'reported' : 'unavailable',
-    source: calls.length ? 'copilot-otel' : null,
-    importedAt: iso(at),
-    imports: [{ source: 'copilot-otel', importedCallCount: calls.length, sourceDigest: digest }],
-    calls,
-    tariff,
-    costEstimate: estimateCost(calls, tariff),
-  };
-  save(recordInfo, telemetry, file, relPath);
-  return {
-    runId, importedCallCount: calls.length,
-    reportedCallCount: calls.length ? calls.length : null,
-    usageStatus: telemetry.usage.status, costStatus: telemetry.usage.costEstimate.status,
-  };
-}
-
-export function importNormalizedUsage({ root = process.cwd(), recordPath, runId, file: usagePath, tariff: tariffPath = null, at = new Date().toISOString() }) {
-  const base = resolve(root);
-  const recordInfo = recordFile(base, recordPath);
-  const { file, relPath } = telemetryLocation(base, recordInfo.identity, runId);
-  if (!existsSync(file)) fail(`no telemetry run ${runId}; start it first`);
-  if (!existsSync(usagePath)) fail(`normalized usage export does not exist: ${usagePath}`);
-  const telemetry = readJson(file, 'telemetry');
-  if (JSON.stringify(telemetry.userStory) !== JSON.stringify(recordInfo.identity)) fail('run-record identity does not match telemetry');
-  if (telemetry.endedAt == null) fail('usage import requires a closed run (run-start and run-end events)');
-  if (telemetry.usage.imports.length) fail('usage was already imported for this run; start a new run to avoid duplicate attribution');
-  const raw = readFileSync(usagePath);
-  const records = parseNormalizedUsage(raw.toString('utf8'));
-  const runStart = Date.parse(telemetry.startedAt);
-  const runEnd = Date.parse(telemetry.endedAt);
-  const calls = modelUsageRecords(records).filter((row) => row.at >= runStart && row.at <= runEnd)
+  const { records, digest = null } = load(runStart, runEnd);
+  const calls = records.filter((row) => row.at >= runStart && row.at <= runEnd)
     .map((row) => usageCall(row, telemetry, recordInfo.identity));
   if (calls.length > 5000) fail('usage import exceeds the 5000-call limit');
   const tariff = tariffPath ? tariffData(tariffPath) : null;
-  const digest = createHash('sha256').update(raw).digest('hex');
   telemetry.usage = {
     status: calls.length ? 'reported' : 'unavailable',
-    source: calls.length ? 'normalized-assistant-usage' : null,
+    source: calls.length ? source : null,
     importedAt: iso(at),
-    imports: [{ source: 'normalized-assistant-usage', importedCallCount: calls.length, sourceDigest: digest }],
+    imports: [{ source, importedCallCount: calls.length, sourceDigest: digest }],
     calls,
     tariff,
     costEstimate: estimateCost(calls, tariff),
@@ -355,14 +291,38 @@ export function importNormalizedUsage({ root = process.cwd(), recordPath, runId,
   };
 }
 
-function groupCalls(calls, field) {
-  const groups = new Map();
+function loadExport(file, parse) {
+  const raw = readFileSync(file);
+  return { records: parse(raw.toString('utf8')), digest: createHash('sha256').update(raw).digest('hex') };
+}
+
+export function importCopilotOtel(options) {
+  return importUsage(options, 'copilot-otel', () => loadExport(options.file, (text) => modelCalls(parseCopilotOtel(text))));
+}
+
+export function importNormalizedUsage(options) {
+  return importUsage(options, 'normalized-assistant-usage',
+    () => loadExport(options.file, (text) => modelUsageRecords(parseNormalizedUsage(text))));
+}
+
+export function importDevinLocal(options) {
+  return importUsage(options, 'devin-local', (from, to) => ({
+    records: readDevinUsage(options.file, options.session, from, to),
+  }));
+}
+
+function groupCalls(calls, field, names = [], tariff = null) {
+  const groups = new Map(names.map((name) => [name, []]));
   for (const call of calls) {
-    const key = call[field] ?? 'unassigned';
+    const key = call[field] ?? null;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(call);
   }
-  return [...groups].map(([name, group]) => ({ name, calls: group.length, ...totalMetrics(group) }));
+  return [...groups].map(([name, group]) => ({
+    name: name ?? 'unassigned', ...(name == null ? { unassigned: true } : {}),
+    calls: group.length || null, ...totalMetrics(group),
+    ...(field === 'agent' ? { costEstimate: estimateCost(group, tariff) } : {}),
+  }));
 }
 
 function durations(telemetry, kind, field) {
@@ -374,20 +334,54 @@ function durations(telemetry, kind, field) {
 export function buildReport({ root = process.cwd(), recordPath, runId }) {
   const base = resolve(root);
   const recordInfo = recordFile(base, recordPath);
-  const { file, relPath } = telemetryLocation(base, recordInfo.identity, runId);
-  if (!existsSync(file)) fail(`no telemetry run ${runId}; start it first`);
+  const { relPath, telemetry } = loadRun(base, recordInfo.identity, runId);
   ensurePrivateDirectories(base, relPath);
-  const telemetry = readJson(file, 'telemetry');
-  if (JSON.stringify(telemetry.userStory) !== JSON.stringify(recordInfo.identity)) fail('run-record identity does not match telemetry');
+  return projectReport(telemetry, relPath, readActivity(base, relPath, telemetry));
+}
+
+export function loadRun(root, record, runId) {
+  const identity = recordIdentity(record);
+  const { file, relPath } = telemetryLocation(root, identity, runId);
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) fail(`no regular telemetry file for run ${runId}; start it first`);
+  const telemetry = readTelemetry(file, runId);
+  if (JSON.stringify(recordIdentity(telemetry.userStory)) !== JSON.stringify(identity)) fail('run-record identity does not match telemetry');
+  return { file, relPath, telemetry };
+}
+
+function readTelemetry(file, runId) {
+  const telemetry = readPrivateJson(file, 'telemetry');
+  if (telemetry.schemaVersion !== SCHEMA_VERSION || telemetry.runId !== runId) fail('telemetry schema or run id mismatch');
+  return telemetry;
+}
+
+export function listReports(root) {
+  const dir = resolve(root, TELEMETRY_DIR);
+  if (!lstatSync(dir, { throwIfNoEntry: false })) return [];
+  privateFile(root, `${TELEMETRY_DIR}/index.html`);
+  return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()
+    && (US_ID.test(entry.name) || (entry.name.startsWith('change-') && CHANGE_ID.test(entry.name)))).flatMap(({ name }) => (
+    readdirSync(resolve(dir, name), { withFileTypes: true }).filter((entry) => entry.isFile()
+      && entry.name.endsWith('.json') && RUN_ID.test(entry.name.slice(0, -5))).map((entry) => {
+      const path = `${TELEMETRY_DIR}/${name}/${entry.name}`;
+      const { file } = privateFile(root, path);
+      const telemetry = readTelemetry(file, entry.name.slice(0, -5));
+      const identity = recordIdentity(telemetry.userStory);
+      if (name !== scopeDirectory(identity)) fail(`telemetry identity does not match its directory: ${path}`);
+      return projectReport(telemetry, path, readActivity(root, path, telemetry));
+    })
+  ));
+}
+
+function projectReport(telemetry, relPath, observed) {
   const eventCounts = Object.fromEntries(['decision', 'correction', 'human-intervention'].map((kind) => [kind, telemetry.events.filter((event) => event.kind === kind).length]));
   const gates = telemetry.events.filter((event) => event.kind === 'gate' || event.kind === 'gate-end').map((event) => ({
     gate: event.gate, status: event.status, outcome: event.outcome, durationMs: event.durationMs, at: event.at,
   }));
-  const stages = groupCalls(telemetry.usage.calls, 'stage').map((row) => ({
-    ...row,
-    durationMs: durations(telemetry, 'stage', 'stage')
-      .filter((item) => item.name === row.name).reduce((sum, item) => sum + item.durationMs, 0) || null,
-  }));
+  const stageTimes = durations(telemetry, 'stage', 'stage');
+  const stages = groupCalls(telemetry.usage.calls, 'stage', [...new Set(stageTimes.map((row) => row.name))]).map((row) => {
+    const times = row.unassigned ? [] : stageTimes.filter((item) => item.name === row.name);
+    return { ...row, durationMs: sumMetric(times, 'durationMs') };
+  });
   const totals = totalMetrics(telemetry.usage.calls);
   const usage = {
     status: telemetry.usage.status,
@@ -397,14 +391,21 @@ export function buildReport({ root = process.cwd(), recordPath, runId }) {
     models: [...new Set(telemetry.usage.calls.map((call) => call.model).filter(Boolean))],
     totals,
     byStage: stages,
-    byGate: groupCalls(telemetry.usage.calls, 'gate'),
+    byGate: groupCalls(telemetry.usage.calls, 'gate', [...new Set(gates.map((row) => row.gate))]),
+    byAgent: groupCalls(telemetry.usage.calls, 'agent',
+      [...new Set(telemetry.events.filter((event) => event.kind === 'agent-start').map((event) => event.agent))],
+      telemetry.usage.tariff),
     costEstimate: telemetry.usage.costEstimate ?? { status: 'unavailable', amount: null, currency: null, effectiveDate: null },
   };
   return {
-    runId,
+    runId: telemetry.runId,
     file: relPath,
     userStory: telemetry.userStory.us,
+    changeId: telemetry.userStory.changeId ?? null,
     repo: telemetry.userStory.repo,
+    contractVersion: telemetry.userStory.contractVersion,
+    benchmark: telemetry.benchmark ?? null,
+    outcome: telemetry.outcome ?? null,
     startedAt: telemetry.startedAt,
     endedAt: telemetry.endedAt,
     durationMs: telemetry.endedAt ? Date.parse(telemetry.endedAt) - Date.parse(telemetry.startedAt) : null,
@@ -421,17 +422,33 @@ export function buildReport({ root = process.cwd(), recordPath, runId }) {
     decisions: telemetry.events.filter((event) => event.kind === 'decision'),
     corrections: telemetry.events.filter((event) => event.kind === 'correction'),
     humanInterventions: telemetry.events.filter((event) => event.kind === 'human-intervention'),
+    events: [...telemetry.events, ...observed].sort((a, b) => a.at.localeCompare(b.at)),
     usage,
   };
 }
 
 export function renderReport(report) {
   const value = (metric) => metric == null ? 'unavailable' : String(metric);
+  const cost = (estimate) => estimate.status === 'estimated'
+    ? `${estimate.amount} ${estimate.currency} (tariff ${estimate.effectiveDate})` : 'unavailable';
+  const cell = (item) => value(item).replace(/[\\|`<>]/g, '\\$&');
+  const breakdown = (dimension, groups, timeFor = null) => [
+    `| ${dimension} |${timeFor ? ' Activity time (ms) |' : ''} Imported calls | Input | Output | Cache read | Cache write | Reasoning | Nano AIU | Call time (ms) |${dimension === 'Agent' ? ' Estimated cost |' : ''}`,
+    `|---|${timeFor ? '---:|' : ''}${'---:|'.repeat(8)}${dimension === 'Agent' ? '---|' : ''}`,
+    ...groups.map((row) => `| ${[row.unassigned ? '(unassigned)' : row.name,
+      ...(timeFor ? [timeFor(row)] : []), row.calls, ...METRICS.map((key) => row[key]),
+      ...(dimension === 'Agent' ? [cost(row.costEstimate)] : [])].map(cell).join(' | ')} |`),
+    ...(!groups.length ? ['', 'No usage records.'] : []),
+  ];
   const rows = [
     `# Execution telemetry: ${report.userStory}`,
     '',
     `- Run: ${report.runId}`,
     `- Repository: ${report.repo}`,
+    `- OpenSpec change: ${value(report.changeId)}`,
+    `- Benchmark: ${value(report.benchmark)}`,
+    `- Recorded outcome: ${value(report.outcome)}`,
+    `- Started / ended: ${report.startedAt} / ${value(report.endedAt)}`,
     `- Duration (ms): ${value(report.durationMs)}`,
     `- Decisions: ${report.counts.decision}; corrections: ${report.counts.correction}; human interventions: ${report.counts['human-intervention']}`,
     `- Usage source: ${report.usage.status === 'reported' ? report.usage.source : 'unavailable'}`,
@@ -439,35 +456,48 @@ export function renderReport(report) {
     `- Platform-reported model calls: ${value(report.usage.reportedCallCount)}`,
     `- Input/output tokens: ${value(report.usage.totals.inputTokens)} / ${value(report.usage.totals.outputTokens)}`,
     `- Cache read/write tokens: ${value(report.usage.totals.cacheReadTokens)} / ${value(report.usage.totals.cacheWriteTokens)}`,
+    `- Reasoning tokens: ${value(report.usage.totals.reasoningTokens)}`,
+    `- Reported call time (ms): ${value(report.usage.totals.reportedDurationMs)}`,
     `- Reported AIU (nano units, not currency): ${value(report.usage.totals.totalNanoAiu)}`,
-    `- Cost: ${report.usage.costEstimate.status === 'estimated' ? `${report.usage.costEstimate.amount} ${report.usage.costEstimate.currency} (tariff ${report.usage.costEstimate.effectiveDate})` : 'unavailable'}`,
+    `- Cost: ${cost(report.usage.costEstimate)}`,
+    `- Reported models: ${report.usage.models.join(', ') || 'unavailable'}`,
+    '',
+    '## Agent usage and durations',
+    '',
+    ...breakdown('Agent', report.usage.byAgent, (row) => (
+      row.unassigned ? null : report.agents.find((item) => item.agent === row.name)?.durationMs
+    )),
     '',
     '## Stage usage and durations',
     '',
-    '| Stage | Duration (ms) | Imported call records | Input tokens | Output tokens |',
-    '|---|---:|---:|---:|---:|',
-    ...(report.stages.length ? report.stages.map((row) => {
-      const usage = report.usage.byStage.find((item) => item.name === row.stage);
-      return `| ${row.stage} | ${row.durationMs} | ${usage ? usage.calls : 'unavailable'} | ${value(usage?.inputTokens ?? null)} | ${value(usage?.outputTokens ?? null)} |`;
-    }) : ['| unavailable | unavailable | unavailable | unavailable | unavailable |']),
+    ...breakdown('Stage', report.usage.byStage, (row) => row.durationMs),
+    '',
+    '## Usage by gate',
+    '',
+    ...breakdown('Gate', report.usage.byGate),
     '',
     '## Gates',
     '',
-    '| Gate | Status | Outcome | Duration (ms) | Imported call records | Input tokens | Output tokens |',
-    '|---|---|---|---:|---:|---:|---:|',
-    ...(report.gates.length ? report.gates.map((gate) => {
-      const usage = report.usage.byGate.find((row) => row.name === gate.gate);
-      return `| ${gate.gate ?? 'unavailable'} | ${gate.status ?? 'unavailable'} | ${gate.outcome ?? 'unavailable'} | ${value(gate.durationMs)} | ${usage ? usage.calls : 'unavailable'} | ${value(usage?.inputTokens ?? null)} | ${value(usage?.outputTokens ?? null)} |`;
-    }) : ['| unavailable | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable |']),
+    '| Gate | Status | Outcome | Duration (ms) |',
+    '|---|---|---|---:|',
+    ...report.gates.map((gate) => `| ${[gate.gate, gate.status, gate.outcome, gate.durationMs].map(cell).join(' | ')} |`),
+    ...(!report.gates.length ? ['', 'No gate results recorded.'] : []),
     '',
     '## Decisions, corrections and human interventions',
     '',
     ...[
-      ...report.decisions.map((event) => `- Decision (${event.stage ?? 'stage unavailable'}): ${event.note ?? 'summary unavailable'}`),
-      ...report.corrections.map((event) => `- Correction cycle ${event.cycle ?? 'unavailable'} (${event.stage ?? 'stage unavailable'}): ${event.note ?? event.outcome ?? 'reason unavailable'}`),
-      ...report.humanInterventions.map((event) => `- Human intervention (${event.stage ?? 'stage unavailable'}): ${event.note ?? 'summary unavailable'}`),
+      ...report.decisions.map((event) => `- Decision (${event.stage ?? 'stage unavailable'}): ${cell(event.note ?? 'summary unavailable')}`),
+      ...report.corrections.map((event) => `- Correction cycle ${event.cycle ?? 'unavailable'} (${event.stage ?? 'stage unavailable'}): ${cell(event.note ?? event.outcome ?? 'reason unavailable')}`),
+      ...report.humanInterventions.map((event) => `- Human intervention (${event.stage ?? 'stage unavailable'}): ${cell(event.note ?? 'summary unavailable')}`),
     ],
     ...(report.decisions.length + report.corrections.length + report.humanInterventions.length ? [] : ['- None recorded.']),
+    '',
+    '## Event timeline',
+    '',
+    '| Time | Event | Stage | Gate | Agent | Activity | Actor | Status | Outcome | Cycle | Duration (ms) | Note |',
+    '|---|---|---|---|---|---|---|---|---|---:|---:|---|',
+    ...report.events.map((event) => `| ${['at', 'kind', 'stage', 'gate', 'agent', 'activity', 'actor', 'status', 'outcome', 'cycle', 'durationMs', 'note']
+      .map((key) => cell(event[key])).join(' | ')} |`),
     '',
     `Usage file: \`${report.file}\``,
     '',

@@ -12,3 +12,5 @@ Write the run-record and a Jira update text (level 1).
 ```
 
 Status: unvalidated; confirm capabilities in a pilot (see `docs/PLAN.md`).
+
+For optional read-only local token reporting, see [execution telemetry](../../docs/execution-telemetry.md#local-activity-and-devin-usage).

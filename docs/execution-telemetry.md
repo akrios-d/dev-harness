@@ -1,8 +1,8 @@
 # Execution and AI usage telemetry
 
-The shared CLI records a run against an existing run-record. It is platform-neutral
-except for the optional Copilot OpenTelemetry import adapter. It does not collect
-prompts, transcripts, source diffs, trace IDs, or arbitrary export attributes.
+The shared CLI records a run against an existing run-record and generates
+private task logs, offline dashboards, and benchmark comparisons. It does not
+collect prompts, transcripts, source diffs, trace IDs, or arbitrary export attributes.
 
 ## CLI
 
@@ -12,7 +12,8 @@ or the existing `.harness/gates.mjs` launcher.
 
 ```sh
 node <harness>/scripts/execution-telemetry.mjs start \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01
+  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --benchmark sample-benchmark
 
 node <harness>/scripts/execution-telemetry.mjs event \
   --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
@@ -27,7 +28,8 @@ node <harness>/scripts/execution-telemetry.mjs event \
   --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
   --kind stage-end --stage implementation --activity implementation --outcome complete
 node <harness>/scripts/execution-telemetry.mjs event \
-  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 --kind run-end
+  --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
+  --kind run-end --outcome PASS
 
 node <harness>/scripts/execution-telemetry.mjs import-copilot-otel \
   --root . --record private/harness-runs/US-001.json --run run-2026-01-01 \
@@ -39,9 +41,10 @@ node <harness>/scripts/execution-telemetry.mjs report \
   --root . --record private/harness-runs/US-001.json --run run-2026-01-01
 ```
 
-Keep the run-record Git-ignored beneath `private/` (recommended:
+The run-record must be untracked and Git-ignored beneath `private/` (recommended:
 `private/harness-runs/<US-id>.json`) and restrict it to mode `0600`; it contains
-approval and evidence metadata even though detailed event data is separate.
+approval and evidence metadata even though detailed event data is separate. Move
+legacy records stored outside `private/` there before passing them to this CLI.
 
 Event kinds also include `decision`, `gate-start`, `gate-end`, `gate`,
 `correction`, and `human-intervention`. Paired start/end events use a shared
@@ -53,15 +56,64 @@ require `--outcome`. `agent-start/end` additionally require `--agent`.
 positive `--cycle`; interventions are recorded as human actions, never as
 approvals. Optional `--note` is a short sanitized summary, not a prompt or
 transcript. The run-record requires `us` in `US-*` form and `repo` equal to
-`backend`, `frontend`, or `contracts`.
+`backend`, `frontend`, or `contracts`. For an OpenSpec run, set `changeId` to
+the exact kebab-case change directory name in the run-record before starting.
+Keep that value stable; start a separate run-record when switching from a
+legacy US-only record to an OpenSpec change. `run-end --outcome` accepts
+`PASS`, `PARTIAL`, `FAIL`, or `BLOCKED`; an omitted outcome stays unavailable.
+Closing a run or recording an outcome never changes a gate or approval.
 
 The telemetry JSON is created only under
-`private/harness-telemetry/<US>/<run-id>.json`. Writes fail if Git does not
-ignore that path, if a path component is a symlink, if the record identity
+`private/harness-telemetry/change-<changeId>/<run-id>.json`, or under
+`private/harness-telemetry/<US>/<run-id>.json` for legacy runs. Writes fail if
+Git does not ignore an output, if it is tracked, if a path component is a symlink, if the record identity
 changes, or if the run has invalid/open activities. Only a pointer and run
 status are added to `executionTelemetry.runs` in the run-record; token/model
 details and event summaries remain in ignored storage. The existing project
 wrappers are not rewritten to point at another harness checkout.
+
+## Task log, dashboards and comparisons
+
+Use the same `--root`, `--record` and `--run` arguments as `report`:
+
+| Command | Output |
+| --- | --- |
+| `task-log` | `task-log.md` and `task-log.json` with usage, recorded timings, decisions, gates, corrections and the event timeline. |
+| `dashboard` | Offline `index.html` with links to the task logs, `events.csv` and `metrics.zip`. Display another run with `--against <run-id>` (optionally `--against-record <path>`), or supply `--baseline <metrics.zip>`. |
+| `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
+| `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
+| `history --root .` | Rebuild run pages and the root `private/harness-telemetry/index.html`, grouped by UTC start date. No `--record` or `--run` needed. |
+
+Run artifacts live in a directory beside the raw run JSON, named after the
+run ID. Open the generated `index.html` directly; no server, external assets,
+or telemetry upload are required. These are point-in-time reports. Rerun the
+command after recording more events or importing usage. `history` refreshes
+the run pages with automatic comparisons, replacing any custom comparison
+previously published for a run.
+
+The history pass rate uses only closed runs with explicit outcomes. The
+median wall time uses all closed runs with a measured duration. Rankings count
+recorded errors, correction events (the retry signal), and cumulative
+observed time. A recovered error is still an error event. Nested wrapper and
+command observations can overlap and appear as separate events; timings are
+not additive wall time.
+
+`--benchmark` is an operator-assigned label for repeated runs of equivalent
+work. History compares each closed run with the preceding closed run by start
+time in the same repository type, change (US for legacy records), contract
+version and benchmark. Advisory regressions flag a recorded PASS changing
+to an explicit non-PASS, any increase in recorded errors or corrections,
+or an increase of at least 20% in another shared measurement (including an
+increase from a recorded zero). Usage advisories also require the same source.
+An unavailable metric is never compared. Check workload and event coverage
+before interpreting a delta. Different cohorts and imported ZIP baselines
+can show shared numeric deltas but never trigger advisory flags.
+
+The ZIP contains only `metrics.json`, with numeric or null metric values. It
+omits identifiers, outcome, benchmark, timestamps, notes and monetary cost.
+The Markdown, JSON, CSV and HTML can include private labels and sanitized notes;
+review before sharing. The harness writes files with mode `0600` in directories
+with mode `0700`.
 
 ## Usage and cost semantics
 
@@ -69,8 +121,10 @@ wrappers are not rewritten to point at another harness checkout.
 keeps only model, timestamp, agent name and explicit `gen_ai.usage.*` counters.
 Import requires one closed `run-start` / `run-end` window. Spans outside it are
 ignored. A call gets a stage, gate or agent only when exactly one matching
-recorded interval covers its timestamp; ambiguous or missing context remains
-unassigned. No role, stage, prompt, or token count is inferred.
+recorded interval covers its timestamp; overlapping intervals remain
+unassigned, even with the same label. An explicitly reported agent label can
+be used when there is no active agent interval. No role, stage, prompt, or token
+count is otherwise inferred.
 
 An unreported metric is JSON `null` and prints as `unavailable`; an explicitly
 reported zero remains `0`. If any call lacks a metric, that metric's aggregate
@@ -78,7 +132,10 @@ is unavailable rather than an incomplete sum. A run with no matching model
 calls has `usage.status: unavailable` and `reportedCallCount: null`. The
 separate `importedCallCount: 0` says only that this import contained no
 in-window call records; it is not a measured platform call count. Reports label
-these fields explicitly, and missing stage/gate associations remain unavailable.
+these fields explicitly. Usage is broken down by agent, stage, and gate.
+Unassigned calls remain visible separately. An agent without attributable
+calls has unavailable usage, not zero, and an attributed subtotal covers only
+those imported calls, not necessarily all the agent's work.
 
 `import-normalized` accepts one JSON/JSONL `assistant_usage_events` export in
 the normalized shape `{event_id, session_id, model, input_tokens, output_tokens,
@@ -110,11 +167,36 @@ priced by this formula. The tariff file path is not stored. This is an estimate,
 not a provider invoice or a claim that the rate applies outside its explicit
 effective date and stated basis.
 
+## Local activity and Devin usage
+
+`start` returns an `activityFile` path. Set `HARNESS_ACTIVITY` to that path
+(relative to the consumer repository, or absolute inside it) when running
+`scripts/next.mjs`, `gates/run.mjs` or a generated `.harness/gates.mjs` wrapper.
+The opt-in observer appends JSONL start/end records for driver and gate-runner
+calls and gate subprocesses. It keeps only labels, an observation ID, times
+and status, never argv, stdout, diagnostics or prompts. A sink error goes to
+stderr without changing the command's exit code. Missing or unfinished
+observations are not inferred to have passed.
+
+`import-devin-local` is an optional alternative to the Copilot imports.
+Use a Node version with `node:sqlite`, set `HARNESS_DEVIN_DB` to a trusted local
+Devin CLI database and `HARNESS_DEVIN_SESSION` to one explicit session, then
+pass the same `--root`, `--record` and `--run` arguments. The adapter opens the
+database read-only and selects only recognized request metadata from the
+closed run window. It hashes request keys for in-memory deduplication; neither
+the hashes nor the raw session/request IDs, database path, titles or messages
+are written into telemetry. Missing counters stay unavailable. This relies on
+the Devin CLI `message_nodes` schema; unsupported schemas fail explicitly.
+It does not infer or meter ACU from tokens or lifetime session totals. AIU,
+ACU and an explicit tariff-based currency estimate are distinct quantities.
+Keep unrelated work out of the selected session. Each run accepts only one
+usage import, regardless of source, to avoid double counting.
+
 ## Limits
 
-The harness has no automatic Copilot session hooks in these consumers. Run,
-stage, agent, gate, decision, correction, and intervention events must be
-recorded by the caller; a missing event is not evidence that no event occurred.
+The observer does not hook Copilot or Devin sessions automatically. The caller
+still records semantic run, stage, agent, gate, decision, correction and
+intervention events; absence is not evidence that no event occurred.
 Copilot exports can omit model or token fields, and the importer cannot verify
 that an export belongs to the intended human session beyond the explicit run
 time window. Check provenance before importing. A report is an audit aid, not

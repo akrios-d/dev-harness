@@ -382,8 +382,8 @@ test('change guard pauses on new or modified untracked files without reverting t
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q', root]);
   writeFileSync(join(root, '.gitignore'), 'private/\n');
-  mkdirSync(join(root, '.harness'), { recursive: true });
-  const recordPath = '.harness/run.json';
+  mkdirSync(join(root, 'private'), { recursive: true });
+  const recordPath = 'private/run.json';
   const record = { us: 'US-001', repo: 'backend', scope: { allowedPaths: ['src/allowed'] } };
   writeFileSync(join(root, recordPath), JSON.stringify(record));
   mkdirSync(join(root, 'src/allowed'), { recursive: true });

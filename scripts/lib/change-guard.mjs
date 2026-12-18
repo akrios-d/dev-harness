@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ensurePrivateDirectories, privateFile, readPrivateJson, writePrivateJson } from './private-store.mjs';
+import { ensurePrivateDirectories, writePrivateJson } from './private-store.mjs';
+import { loadRun } from './execution-telemetry.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -56,20 +57,9 @@ const allowed = (path, patterns) => patterns.some((pattern) => (
   path === pattern || path.startsWith(`${pattern.replace(/\/+$/, '')}/`)
 ));
 
-function loadRun({ root, recordPath, runId }) {
-  const telemetryPath = `private/harness-telemetry/${recordPath.us}/${runId}.json`;
-  const location = privateFile(root, telemetryPath);
-  if (!existsSync(location.file)) throw new Error(`no telemetry run ${runId}; start it first`);
-  const telemetry = readPrivateJson(location.file, 'execution telemetry');
-  if (telemetry.runId !== runId || telemetry.userStory?.us !== recordPath.us || telemetry.userStory?.repo !== recordPath.repo) {
-    throw new Error('telemetry run identity does not match the run-record');
-  }
-  return { location, telemetry };
-}
-
 export function snapshotChanges({ root = process.cwd(), record, runId }) {
   const base = resolve(root);
-  const { location, telemetry } = loadRun({ root: base, recordPath: record, runId });
+  const { file, relPath, telemetry } = loadRun(base, record, runId);
   if (telemetry.changeGuard?.baseline) throw new Error('change-guard baseline already exists; start a new run instead of replacing it');
   const baseline = snapshot(base);
   telemetry.changeGuard = {
@@ -78,8 +68,8 @@ export function snapshotChanges({ root = process.cwd(), record, runId }) {
     status: 'watching',
   };
   telemetry.updatedAt = new Date().toISOString();
-  ensurePrivateDirectories(base, location.relativePath);
-  writePrivateJson(location.file, telemetry);
+  ensurePrivateDirectories(base, relPath);
+  writePrivateJson(file, telemetry);
   return { runId, capturedAt: baseline.capturedAt, changedPaths: Object.keys(baseline.files).length, hasHead: hasCommit(base) };
 }
 
@@ -89,7 +79,7 @@ function hasCommit(root) {
 
 export function checkChanges({ root = process.cwd(), record, runId, allowPaths = [] }) {
   const base = resolve(root);
-  const { location, telemetry } = loadRun({ root: base, recordPath: record, runId });
+  const { file, relPath, telemetry } = loadRun(base, record, runId);
   const guard = telemetry.changeGuard;
   if (!guard?.baseline) return { status: 'blocked', reason: 'change-guard baseline is missing; no scope decision can be made', unexpected: [] };
   const current = snapshot(base);
@@ -108,8 +98,8 @@ export function checkChanges({ root = process.cwd(), record, runId, allowPaths =
   guard.status = unexpected.length ? 'paused-human-decision' : 'clear';
   guard.unexpected = unexpected;
   telemetry.updatedAt = new Date().toISOString();
-  ensurePrivateDirectories(base, location.relativePath);
-  writePrivateJson(location.file, telemetry);
+  ensurePrivateDirectories(base, relPath);
+  writePrivateJson(file, telemetry);
   return {
     runId, status: unexpected.length ? 'paused-human-decision' : 'clear',
     reason: unexpected.length ? 'Unexpected changes are preserved; decide scope manually. Nothing was reverted.' : null,

@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { decide } from './lib/driver.mjs';
+import { observeActivity } from './lib/execution-activity.mjs';
+
+const finish = observeActivity('driver', 'next');
+process.once('exit', (code) => finish(code === 0 ? 'ok' : 'error'));
 
 // Usage: node next.mjs <US-id> --contracts <contracts-path> [--record <run-record.json>] [--run <run-id>]
 const args = process.argv.slice(2);
