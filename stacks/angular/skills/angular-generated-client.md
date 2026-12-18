@@ -11,7 +11,7 @@ description: Implement a change in Angular using only the generated TypeScript c
 - Business rules ALWAYS belong in the backend: formulas, business constants, limits, defaults and business-rule validations. Only present/format, collect input and call the generated client; get business data/constraints/defaults/validation decisions from the backend's approved OpenAPI contract in either layout. Missing metadata requires human-approved model changes and regeneration, not local rules or fallbacks.
 - Until the backend is ready, run the Prism/MSW mock generated from the same spec.
 - Neutral components. Leave `stacks/angular/design-system/` untouched until the client provides it.
-- Socket Pattern (MVVM hexagonal) is mandatory for every screen; follow `skills/socket-pattern/SKILL.md` and `stacks/angular/README.md`. Data access and UI state belong in the viewmodel; the component only delegates. No frontend layer owns business rules. Run `frontend-business-rules` and record `frontendBusinessRules` evidence/contract plus independent reviewer ownership verification before delivery; the lexical heuristic is not semantic proof.
+- Contract Flow (MVVM hexagonal) is mandatory for every screen; follow `skills/contract-flow/SKILL.md` and `stacks/angular/README.md`. Data access and UI state belong in the viewmodel; the component only delegates. No frontend layer owns business rules. Run `frontend-business-rules` and record `frontendBusinessRules` evidence/contract plus independent reviewer ownership verification before delivery; the lexical heuristic is not semantic proof.
 - Tag tests with `<capability>/<requirement>/<scenario>`.
 
 ## Internationalisation (i18n, mandatory from the first screen)

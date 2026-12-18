@@ -71,7 +71,7 @@ test('setup delivers all three mandatory skills to both stacks', (t) => {
   for (const stack of ['java', 'angular']) {
     const target = join(root, stack);
     const names = installSkills(harness, target, stack);
-    assert.deepEqual(names, ['coding-guidelines', 'client-rules', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])]);
+    assert.deepEqual(names, ['coding-guidelines', 'client-rules', 'conventional-commit', 'contract-flow', ...(stack === 'java' ? ['backend-security-review'] : [])]);
     assert.ok(existsSync(join(target, '.github/skills/client-rules/references/README.md')));
     for (const prompt of [devinPrompt(harness, stack), ...Object.values(copilotAgents(harness, stack))]) assert.match(prompt, /client-rules\/SKILL\.md/);
     assert.equal(/ds-lookup\.mjs/.test(devinPrompt(harness, stack)), stack === 'angular');
@@ -79,6 +79,8 @@ test('setup delivers all three mandatory skills to both stacks', (t) => {
     assert.equal(existsSync(join(target, '.github/skills/backend-security-review/SKILL.md')), stack === 'java');
     assert.equal(/backend-security-review/.test(devinPrompt(harness, stack)), stack === 'java');
     assert.equal(/backend-security-review/.test(copilotAgents(harness, stack)['.github/agents/reviewer.agent.md']), stack === 'java');
+    assert.match(devinPrompt(harness, stack), /contract-flow/);
+    assert.match(devinPrompt(harness, stack), /contractFlow/);
     for (const name of names) assert.ok(existsSync(join(target, '.github/skills', name, 'SKILL.md')));
     assert.match(devinPrompt(harness, stack), /Mandatory for implementation/);
     assert.match(copilotAgents(harness, stack)['.github/agents/reviewer.agent.md'], /conventional-commit/);
@@ -92,7 +94,7 @@ test('setup CLI persists contracts mode and installs skills with forwarding gate
   execFileSync(process.execPath, [join(harness, 'scripts/setup.mjs'), root, '--stack', 'angular', '--contracts', 'backend']);
   assert.equal(JSON.parse(readFileSync(join(root, '.harness/install.json'))).contractsMode, 'backend');
   assert.match(readFileSync(join(root, '.harness/gates.mjs'), 'utf8'), /process\.argv\.slice\(2\)/);
-  assert.ok(existsSync(join(root, '.github/skills/socket-pattern/README-frontend.md')));
+  assert.ok(existsSync(join(root, '.github/skills/contract-flow/README-frontend.md')));
   assert.match(readFileSync(join(root, '.github/agents/frontend.agent.md'), 'utf8'), /Every Angular screen/);
   const ignores = readFileSync(join(root, '.gitignore'), 'utf8');
   assert.match(ignores, /^private\/$/m);

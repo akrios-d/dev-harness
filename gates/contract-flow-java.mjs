@@ -6,7 +6,7 @@ const clean = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\]
   (part) => part.replace(/[^\n]/g, ' '));
 const framework = /^(?:org\.springframework|org\.hibernate|(?:jakarta|javax)\.(?:persistence|servlet|validation|inject)|java\.sql|com\.fasterxml|tools\.jackson|org\.openapitools)\b/;
 
-export function checkJavaSocketPattern(root) {
+export function checkJavaContractFlow(root) {
   const files = walk(join(root, 'src', 'main', 'java'), ['.java']).map((file) => {
     const code = clean(read(file));
     return { file, code, pkg: code.match(/\bpackage\s+([\w.]+)\s*;/)?.[1],
@@ -15,9 +15,9 @@ export function checkJavaSocketPattern(root) {
       type: code.match(/\b(?:class|record)\s+(\w+)\b/)?.[1],
       implemented: code.match(/\bimplements\s+([^{]+)\{/)?.[1].split(',').map((n) => n.trim()) ?? [] };
   });
-  if (files.length === 0) return { name: 'socket-pattern-java', ok: true, status: 'not-applicable', findings: [], modules: [], notApplicable: [] };
+  if (files.length === 0) return { name: 'contract-flow-java', ok: true, status: 'not-applicable', findings: [], modules: [], notApplicable: [] };
   const base = files.find((f) => /@SpringBootApplication\b/.test(f.code))?.pkg;
-  if (!base) return { name: 'socket-pattern-java', ok: false, status: 'no-go',
+  if (!base) return { name: 'contract-flow-java', ok: false, status: 'no-go',
     findings: ['cannot locate @SpringBootApplication base package; use the documented business-module layout'], modules: [], notApplicable: [] };
   const modules = new Map();
   for (const file of files) {
@@ -73,13 +73,13 @@ export function checkJavaSocketPattern(root) {
       }
     }
   }
-  return { name: 'socket-pattern-java', ok: findings.length === 0,
+  return { name: 'contract-flow-java', ok: findings.length === 0,
     status: checked.length ? (findings.length ? 'no-go' : 'go') : 'not-applicable',
     findings, modules: checked, notApplicable };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const r = checkJavaSocketPattern(process.cwd());
+  const r = checkJavaContractFlow(process.cwd());
   console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name} (${r.status})`);
   for (const finding of r.findings) console.error(finding);
   for (const module of r.notApplicable) console.log(`NOT-APPLICABLE ${module} (no business boundary)`);

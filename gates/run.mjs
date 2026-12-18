@@ -6,8 +6,8 @@ import { checkNoHandwrittenDtos } from './no-handwritten-dtos.mjs';
 import { checkI18nParity } from './i18n-parity.mjs';
 import { checkAcCoverage } from './ac-coverage.mjs';
 import { loadChange } from '../scripts/lib/openspec.mjs';
-import { checkSocketPattern } from './socket-pattern.mjs';
-import { checkJavaSocketPattern } from './socket-pattern-java.mjs';
+import { checkContractFlow } from './contract-flow.mjs';
+import { checkJavaContractFlow } from './contract-flow-java.mjs';
 import { checkCodingGuidelines } from './coding-guidelines.mjs';
 import { checkSecurityReview } from './security-review.mjs';
 import { checkFrontendBusinessRules, checkFrontendBusinessRulesEvidence } from './frontend-business-rules.mjs';
@@ -72,7 +72,7 @@ if (stack === 'java') {
   results.push(checkSpringConfigYaml(root));
   cmd('mvn verify', './mvnw', ['-B', 'verify']);
   results.push(checkNoCommittedGeneratedJava(root));
-  results.push(checkJavaSocketPattern(root));
+  results.push(checkJavaContractFlow(root));
   results.push(checkSeedMockSeparation(root));
 } else if (stack === 'angular') {
   if (mode === 'backend') {
@@ -84,7 +84,7 @@ if (stack === 'java') {
   cmd('build', 'npm', ['run', 'build']);
   results.push(checkNoHandwrittenDtos(root));
   results.push(checkI18nParity(root));
-  results.push(checkSocketPattern(root));
+  results.push(checkContractFlow(root));
   results.push(checkFrontendBusinessRules(root));
 } else {
   console.error('usage: run.mjs --stack java|angular [--contracts-mode repo|backend] [--change <name> [--openspec <dir>]]');
@@ -127,6 +127,6 @@ for (const r of results) {
   console.log(`${r.status === 'not-applicable' ? 'NOT-APPLICABLE' : r.ok ? 'PASS' : 'FAIL'} ${r.name}`);
   for (const finding of r.findings ?? []) console.error(finding);
   for (const warning of r.notChecked ?? []) console.log(`NOT-CHECKED ${warning}`);
-  for (const file of r.notApplicable ?? []) console.log(`NOT-APPLICABLE ${r.name}: ${file} (${r.name === 'socket-pattern' ? 'non-screen component' : 'no business boundary'})`);
+  for (const file of r.notApplicable ?? []) console.log(`NOT-APPLICABLE ${r.name}: ${file} (${r.name === 'contract-flow' ? 'non-screen component' : 'no business boundary'})`);
 }
 process.exit(results.every((r) => r.ok) ? 0 : 1);

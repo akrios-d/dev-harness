@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkSocketPattern } from '../socket-pattern.mjs';
+import { checkContractFlow } from '../contract-flow.mjs';
 
 function project(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'socket-'));
+  const root = mkdtempSync(join(tmpdir(), 'contract-flow-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, '..'), { recursive: true });
@@ -32,7 +32,8 @@ const good = {
 test('accepts prefixed ports, either implements order, binding templates and ignores comments/strings', (t) => {
   const root = project(t, { ...good, 'src/shared.ts': `@Component({template: 'fetch and signal'}) class Card {}`,
     'src/generated/bad.page.ts': '@Component({}) class Generated {}' });
-  const r = checkSocketPattern(root);
+  const r = checkContractFlow(root);
+  assert.equal(r.name, 'contract-flow');
   assert.equal(r.ok, true);
   assert.equal(r.status, 'go');
   assert.deepEqual(r.notApplicable, ['src/shared.ts']);
@@ -40,17 +41,17 @@ test('accepts prefixed ports, either implements order, binding templates and ign
 });
 
 test('non-screen components explicitly return not-applicable', (t) => {
-  const r = checkSocketPattern(project(t, { 'src/app.ts': "@Component({template: '<router-outlet />'}) class App {}" }));
+  const r = checkContractFlow(project(t, { 'src/app.ts': "@Component({template: '<router-outlet />'}) class App {}" }));
   assert.equal(r.status, 'not-applicable');
   assert.equal(r.notApplicable.length, 1);
 });
 
 test('screens require real ports and both implementation contracts', (t) => {
-  const missing = checkSocketPattern(project(t, { 'src/orders/orders.page.ts': good['src/orders/orders.page.ts'] }));
+  const missing = checkContractFlow(project(t, { 'src/orders/orders.page.ts': good['src/orders/orders.page.ts'] }));
   assert.match(missing.findings.join('\n'), /requires sibling/);
-  const empty = checkSocketPattern(project(t, { ...good, 'src/orders/orders.contracts.ts': 'export interface IView {}' }));
+  const empty = checkContractFlow(project(t, { ...good, 'src/orders/orders.contracts.ts': 'export interface IView {}' }));
   assert.match(empty.findings.join('\n'), /non-empty/);
-  const wrong = checkSocketPattern(project(t, { ...good,
+  const wrong = checkContractFlow(project(t, { ...good,
     'src/orders/orders.viewmodel.ts': "import { IOrdersView } from './orders.contracts'; class VM implements IOrdersView {}" }));
   assert.match(wrong.findings.join('\n'), /viewmodel must implement/);
 });
@@ -59,7 +60,7 @@ test('rejects component data access, state mutations and template transformation
   const bad = { ...good, 'src/orders/orders.page.ts': good['src/orders/orders.page.ts'].replace('{}',
     '{ private api = inject(OrdersService); value = signal(0); load() { fetch("/x").then(x => x); } }'),
   'src/orders/orders.html': '@if (orders().length > 0 && !loading()) { {{ orders().filter(active) }} }' };
-  const r = checkSocketPattern(project(t, bad));
+  const r = checkContractFlow(project(t, bad));
   assert.equal(r.ok, false);
   assert.match(r.findings.join('\n'), /HTTP\/data/);
   assert.match(r.findings.join('\n'), /data services/);
@@ -75,19 +76,19 @@ test('detects eager and lazy route targets without page suffix; ignores spec fil
     'src/lazy/lazy.ts': '@Component({template: ""}) class Lazy {}',
     'src/test.spec.ts': '@Component({}) class Stub {}',
   });
-  const r = checkSocketPattern(root);
+  const r = checkContractFlow(root);
   assert.equal(r.screens.length, 2);
   assert.equal(r.findings.length, 2);
 });
 
 test('inline templates and aliases of eager route component imports are checked', (t) => {
-  const r = checkSocketPattern(project(t, { ...good,
+  const r = checkContractFlow(project(t, { ...good,
     'src/orders/orders.page.ts': good['src/orders/orders.page.ts'].replace("templateUrl: './orders.html'", "template: `{{ data().map(transform) }}`") }));
   assert.match(r.findings.join('\n'), /inline template/);
 });
 
 test('supports inherited ports, nested member types, token injection and async action delegation', (t) => {
-  const r = checkSocketPattern(project(t, { ...good,
+  const r = checkContractFlow(project(t, { ...good,
     'src/orders/orders.contracts.ts': good['src/orders/orders.contracts.ts'].replace(
       'interface IOrdersView { readonly loading: Signal<boolean>; }',
       'interface IOrdersView extends ISharedView { readonly params: { id: string }; }'),
@@ -98,7 +99,7 @@ test('supports inherited ports, nested member types, token injection and async a
 });
 
 test('inherited view ports need not redeclare shared state; type-only model references are not HTTP access', (t) => {
-  const r = checkSocketPattern(project(t, { ...good,
+  const r = checkContractFlow(project(t, { ...good,
     'src/orders/orders.contracts.ts': good['src/orders/orders.contracts.ts'].replace(
       'interface IOrdersView { readonly loading: Signal<boolean>; }', 'interface IOrdersView extends ISharedView {}'),
     'src/orders/orders.page.ts': "import type { Order } from '@team/contracts';\n" + good['src/orders/orders.page.ts'],
@@ -108,10 +109,10 @@ test('inherited view ports need not redeclare shared state; type-only model refe
 
 test('flat layout and several screens in one folder fail; folder-per-screen passes', (t) => {
   const flat = Object.fromEntries(Object.entries(good).map(([k, v]) => [k.replace('orders/', ''), v]));
-  const r = checkSocketPattern(project(t, flat));
+  const r = checkContractFlow(project(t, flat));
   assert.equal(r.status, 'no-go');
   assert.match(r.findings.join('\n'), /flat layout is a failure.*orders\/orders\.page\.ts/);
-  const shared = checkSocketPattern(project(t, { ...good, 'src/orders/billing.page.ts': good['src/orders/orders.page.ts'] }));
+  const shared = checkContractFlow(project(t, { ...good, 'src/orders/billing.page.ts': good['src/orders/orders.page.ts'] }));
   assert.match(shared.findings.join('\n'), /billing\.page\.ts: flat layout/);
 });
 

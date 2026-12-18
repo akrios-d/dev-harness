@@ -17,4 +17,4 @@ contract and generated-artifact prerequisites are also satisfied. Contradictions
 and missing mandatory evidence block regardless of score. A proposed/pending change
 is never approved by a score.
 
-Before implementation, read the mandatory coding-guidelines skill and record verifiable success criteria and explicit assumptions; Angular screens and Java business boundaries require Socket Pattern contracts. Read conventional-commit before preparing an authorized commit; this does not authorize one.
+Before implementation, read the mandatory coding-guidelines skill and record verifiable success criteria and explicit assumptions; Angular screens and Java business boundaries require Contract Flow contracts. Read conventional-commit before preparing an authorized commit; this does not authorize one.

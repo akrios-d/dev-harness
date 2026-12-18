@@ -74,7 +74,7 @@ test('ready-for-review flag cannot bypass mandatory evidence or missing AC cover
   assert.match(r.blockers.join('\n'), /missing AC coverage/);
 });
 
-test('mandatory Socket, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
+test('mandatory Contract Flow, reviewer conformity and authorized commit evidence cannot be bypassed', () => {
   const record = {
     repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
     visualFidelity: visual(),
@@ -87,7 +87,7 @@ test('mandatory Socket, reviewer conformity and authorized commit evidence canno
   };
   const next = () => decide({ story: us({ version: '1.0.0' }), runRecord: record });
   assert.equal(next().step, 'gates');
-  record.socketPattern = { status: 'go', evidence: 'socket-pattern: 1 screen passes' };
+  record.contractFlow = { status: 'go', evidence: 'contract-flow: 1 screen passes' };
   assert.equal(next().step, 'review');
   record.codingGuidelines.review = { status: 'go', evidence: 'review checked conformity' };
   record.conventionalCommit = { authorized: true, status: 'pending', evidence: '' };
@@ -139,7 +139,7 @@ test('backend runs cannot reach review or delivery without passing, reviewer-ver
     springConfigYaml: { status: 'go', evidence: 'spring-config-yaml: PASS' },
     codingGuidelines: { assumptions: [], successCriteria: ['order is created'], scopeReview: 'order only', unverified: [],
       review: { status: 'go', evidence: 'reviewed' } },
-    socketPattern: { status: 'go', evidence: 'gate log' },
+    contractFlow: { status: 'go', evidence: 'gate log' },
     checks: [{ command: './mvnw verify', status: 'go', evidence: 'log' }],
     acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
   });
@@ -164,7 +164,7 @@ test('frontend runs in both layouts require passing business-rule evidence befor
       visualFidelity: visual(),
       codingGuidelines: { assumptions: [], successCriteria: ['display total'], scopeReview: 'UI only', unverified: [],
         review: { status: 'go', evidence: 'reviewed scope and execution' } },
-      socketPattern: { status: 'go', evidence: 'gate log' },
+      contractFlow: { status: 'go', evidence: 'gate log' },
       checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
       acCoverage: { 'AC-01': { tests: ['order test'], status: 'go' } },
     };
@@ -200,7 +200,7 @@ test('backend review/delivery require passing YAML configuration evidence in eit
       modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec', evidenceRef: 'model-proof' },
       codingGuidelines: { assumptions: [], successCriteria: ['YAML configuration'], scopeReview: 'configuration only', unverified: [],
         review: { status: 'go', evidence: 'reviewed' } },
-      socketPattern: { status: 'go', evidence: 'gate log' },
+      contractFlow: { status: 'go', evidence: 'gate log' },
       checks: [{ command: './mvnw verify', status: 'go', evidence: 'log' }],
       acCoverage: { 'AC-01': { tests: ['configuration test'], status: 'go' } },
       securityReview: { mode: 'diff', scope: 'configuration change', stack: 'Java', report: 'report ref', verdict: 'APPROVE',
@@ -238,7 +238,7 @@ test('observability blocks review/delivery in both stacks/layouts until runtime/
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
         checks: [{ command: 'observability gate', status: 'go', evidence: 'log' }],
         acCoverage: { 'AC-01': { tests: ['observability test'], status: 'go' } },
-        socketPattern: { status: 'go', evidence: 'log' },
+        contractFlow: { status: 'go', evidence: 'log' },
         springConfigYaml: { status: 'go', evidence: 'log' },
         visualFidelity: visual(),
         frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec',
@@ -289,7 +289,7 @@ test('sensitive integration evidence and independent review cannot be bypassed b
           unverified: [], review: { status: 'go', evidence: 'reviewed' } },
         checks: [{ command: 'sensitive-data', status: 'go', evidence: 'redacted log' }],
         acCoverage: { 'AC-01': { tests: ['privacy test'], status: 'go' } },
-        socketPattern: { status: 'go', evidence: 'log' }, testing: testing(), observability: observability(),
+        contractFlow: { status: 'go', evidence: 'log' }, testing: testing(), observability: observability(),
         springConfigYaml: { status: 'go', evidence: 'log' },
         visualFidelity: visual(),
         frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved generic spec',
@@ -327,7 +327,7 @@ test('testing evidence (command, result, happy/validation/error coverage) blocks
     modelApproval: { status: 'go', approvedBy: 'human', evidence: 'approved spec' },
     codingGuidelines: { assumptions: [], successCriteria: ['tests'], scopeReview: 'scope', unverified: [], review: { status: 'go', evidence: 'reviewed' } },
     checks: [{ command: 'npm test', status: 'go', evidence: 'log' }], acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
-    socketPattern: { status: 'go', evidence: 'log' },
+    contractFlow: { status: 'go', evidence: 'log' },
     visualFidelity: visual(),
     frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } } };
   for (const bad of [{ status: 'pending' }, { command: '' }, { result: '<result>' }, { coverage: { happy: 'x', validation: '', error: 'y' } }]) {
@@ -341,7 +341,7 @@ test('frontend visual fidelity: evidence blocks gates, partial needs human-accep
     repo: 'frontend', gates: { readyForReview: 'go', dod: 'go' }, reviewer: 'distinct-reviewer', testing: testing(), observability: observability(), sensitiveIntegrations: sensitiveIntegrations(),
     frontendBusinessRules: { status: 'go', evidence: 'log', contract: 'approved spec', review: { status: 'go', evidence: 'ok' } },
     codingGuidelines: { assumptions: [], successCriteria: ['display'], scopeReview: 'UI', unverified: [], review: { status: 'go', evidence: 'ok' } },
-    socketPattern: { status: 'go', evidence: 'log' }, checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
+    contractFlow: { status: 'go', evidence: 'log' }, checks: [{ command: 'npm test', status: 'go', evidence: 'log' }],
     acCoverage: { 'AC-01': { tests: ['t'], status: 'go' } },
   };
   const next = () => decide({ story: us({ version: '1.0.0' }), runRecord: record });

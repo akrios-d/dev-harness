@@ -1,20 +1,23 @@
-# Socket Pattern — Frontend (UI)
+# Contract Flow — Frontend (UI)
 
 Harness rule: business rules ALWAYS belong in the backend. The frontend only presents/formats, collects input and calls the generated client; business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract. A ModelView owns UI state, never business formulas/constants/limits/defaults/validations. See `stacks/angular/README.md` for the lexical gate and mandatory independent ownership-review evidence.
 
-> Full-Stack Hexagonal UI Architecture — every boundary between layers is defined by an explicit interface contract before any implementation is written.
+> Harness contract-to-UI flow: consume the approved generated contract and keep UI state separate from backend business rules.
 
-![Socket Pattern Architecture](./diagram.svg)
+![Contract Flow interface conventions](./diagram.svg)
 
 ---
 
 ## The Idea
 
-Named after the USB socket analogy: the **interface is the socket** (defines the shape), the **implementation is the plug** (must conform to that shape). Any plug that fits works — regardless of what's inside.
+Interfaces define the boundary contracts; implementations conform to them.
 
 The result is an architecture where you can swap MongoDB for DynamoDB, a REST service for an in-memory mock, or a full page component for a test double — without changing a single line outside the adapter.
 
-This is an extension of **Ports & Adapters (Hexagonal Architecture)** applied symmetrically across all layers — not just infrastructure, but also domain and UI.
+Contract Flow is a harness convention, not a replacement architecture. Hexagonal
+describes ports/adapters and dependency direction; MVVM describes UI/viewmodel
+organization. The flow connects approved ownership and generated contract
+consumption to these existing implementation conventions. See `README.md`.
 
 ---
 

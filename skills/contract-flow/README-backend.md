@@ -1,9 +1,9 @@
-# Socket Pattern — Backend
+# Contract Flow — Backend
 
-> The same socket principle applied server-side: every boundary between the trigger,
+> Explicit interface contracts server-side: every boundary between the trigger,
 > the domain, and the infrastructure is an explicit interface contract.
 
-In this harness the pattern is **mandatory for Java business boundaries**. Combine it with Spring Modulith: one business module at the top level, public inbound I* API at its root, internal use cases/outbound ports/adapters below it. Controllers/listeners call the inbound port; use cases and outbound adapters implement their respective ports. Domain/use cases/ports stay framework-free; infrastructure owns Spring wiring. Do not create interfaces per entity/helper or empty layers. See `stacks/java/skills/java-modulith-backend.md` and the two generic backend examples for the enforced conventions and lexical gate limitations.
+In this harness the convention is **mandatory for Java business boundaries**. Combine it with Spring Modulith: one business module at the top level, public inbound I* API at its root, internal use cases/outbound ports/adapters below it. Controllers/listeners call the inbound port; use cases and outbound adapters implement their respective ports. Domain/use cases/ports stay framework-free; infrastructure owns Spring wiring. Do not create interfaces per entity/helper or empty layers. See `stacks/java/skills/java-modulith-backend.md` and the two generic backend examples for the enforced conventions and lexical gate limitations.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart TD
 
 ## Java / Spring Boot example
 
-### Contracts (the sockets)
+### Interface contracts
 
 ```java
 // IOrderProcessor.java
@@ -156,7 +156,7 @@ public class OrderRabbitNotifier implements IOrderNotifier {
     }
 }
 
-// HTTP webhook plug — same socket, different internals
+// HTTP webhook adapter — same interface, different internals
 @Component
 @ConditionalOnProperty(name = "orders.notifier", havingValue = "webhook")
 public class OrderWebhookNotifier implements IOrderNotifier {

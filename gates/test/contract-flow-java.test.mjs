@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkJavaSocketPattern } from '../socket-pattern-java.mjs';
+import { checkJavaContractFlow } from '../contract-flow-java.mjs';
 
 function project(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'socket-java-'));
+  const root = mkdtempSync(join(tmpdir(), 'contract-flow-java-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [path, content] of Object.entries(files)) {
     const file = join(root, 'src/main/java', `${path}.java`);
@@ -26,12 +26,14 @@ const good = {
   Order: 'package demo.orders.domain; public record Order(String id) {}',
 };
 
-test('Java Socket Pattern accepts module-root inbound API, pure use case and port-backed adapter', (t) => {
-  assert.equal(checkJavaSocketPattern(project(t, good)).ok, true);
+test('Java Contract Flow accepts module-root inbound API, pure use case and port-backed adapter', (t) => {
+  const result = checkJavaContractFlow(project(t, good));
+  assert.equal(result.name, 'contract-flow-java');
+  assert.equal(result.ok, true);
 });
 
 test('rejects concrete inbound service and an adapter without its outbound port', (t) => {
-  const r = checkJavaSocketPattern(project(t, { ...good,
+  const r = checkJavaContractFlow(project(t, { ...good,
     OrderController: good.OrderController.replace('IOrders orders', 'OrderService orders'),
     StoreAdapter: good.StoreAdapter.replace('implements IStore', ''),
   }));
@@ -40,7 +42,7 @@ test('rejects concrete inbound service and an adapter without its outbound port'
 });
 
 test('rejects framework and infrastructure imports in use cases/domain, not comments or adapter imports', (t) => {
-  const r = checkJavaSocketPattern(project(t, { ...good,
+  const r = checkJavaContractFlow(project(t, { ...good,
     LoadUseCase: good.LoadUseCase + '\nimport org.springframework.stereotype.Service;',
     Order: good.Order + '\nimport demo.orders.infrastructure.StoreAdapter;',
     StoreAdapter: good.StoreAdapter + '\nimport org.springframework.stereotype.Repository; // import java.sql.Connection;',
@@ -51,13 +53,13 @@ test('rejects framework and infrastructure imports in use cases/domain, not comm
 
 test('missing use case implementing inbound port fails; configuration-only modules are explicitly N/A', (t) => {
   const { LoadUseCase, ...rest } = good;
-  const r = checkJavaSocketPattern(project(t, { ...rest, Config: 'package demo.config; @Configuration class Config {}' }));
+  const r = checkJavaContractFlow(project(t, { ...rest, Config: 'package demo.config; @Configuration class Config {}' }));
   assert.match(r.findings.join('\n'), /framework-free use case/);
   assert.deepEqual(r.notApplicable, ['config']);
 });
 
 test('Java SE javax imports are not mistaken for framework dependencies', (t) => {
-  assert.equal(checkJavaSocketPattern(project(t, { ...good,
+  assert.equal(checkJavaContractFlow(project(t, { ...good,
     Order: good.Order + '\nimport javax.crypto.Cipher;',
   })).ok, true);
 });

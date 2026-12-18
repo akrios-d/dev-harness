@@ -14,13 +14,13 @@ description: Implement a change in a Spring Boot 4 / Java 21 / Maven Spring Modu
 - Backend-security-review (`skills/backend-security-review/SKILL.md`) is mandatory for backend review; record the report summary under `securityReview` in the run-record. Evidence is not approval.
 - Coding-guidelines is mandatory for all implementation; conventional-commit is mandatory when an explicit commit is authorized. Record conformity in the handoff/run-record.
 
-## Socket Pattern at Java business boundaries (mandatory)
-- Follow `skills/socket-pattern/README-backend.md`. Root public API is an inbound I* port (`IExamples`), implemented by a pure use case (`application/FindExampleUseCase`); controllers/listeners inject and call that port.
+## Contract Flow at Java business boundaries (mandatory)
+- Follow `skills/contract-flow/README-backend.md`. Root public API is an inbound I* port (`IExamples`), implemented by a pure use case (`application/FindExampleUseCase`); controllers/listeners inject and call that port.
 - Persistence and external clients implement internal outbound I* ports (`application/port/IExampleRepository`). The use case depends only on those interfaces/domain types, never concrete infrastructure or generated DTOs.
 - Infrastructure owns framework wiring (`@Configuration` + `@Bean`) and adapter annotations. Domain, ports and use cases have no Spring/JPA/HTTP/serialization imports.
 - `public` internal ports/use cases remain Modulith-internal. Keep exported types at the module root; do not add named interfaces merely to expose implementation details.
 - Interfaces are mandatory for inbound, persistence and external boundaries, not every entity/helper. A module with no external interaction does not need a fake outbound port.
-- Gate `socket-pattern-java` checks `src/main/java` relative to the `@SpringBootApplication` base package: module-root public I* ports, controllers/listeners using them, application/UseCase classes implementing ports, framework/HTTP/infrastructure imports in domain/use cases/ports, infrastructure Adapter/Repository/Store/Client classes implementing outbound ports. Configuration-only modules are explicitly not-applicable.
+- Gate `contract-flow-java` checks `src/main/java` relative to the `@SpringBootApplication` base package: module-root public I* ports, controllers/listeners using them, application/UseCase classes implementing ports, framework/HTTP/infrastructure imports in domain/use cases/ports, infrastructure Adapter/Repository/Store/Client classes implementing outbound ports. Configuration-only modules are explicitly not-applicable.
 - This is a lexical minimum, not proof: use conventional `application`, `domain`, `infrastructure`, `web` package names (optionally under `internal`), literal imports and I* port names. Complex generics, wildcard imports and unconventional package layouts need explicit review or simpler declarations. Review verifies real dependency direction/wiring and framework-free domain; Maven tests and Modulith verify remain mandatory.
 
 ## OBSERVABILITY (mandatory)

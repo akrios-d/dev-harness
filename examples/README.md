@@ -6,7 +6,7 @@ A tiny end-to-end sample of the flow: change `read-example` -> contract -> backe
 The three sibling folders below are the explicit **three-repo alternative**,
 not the default. The shared harness is outside the application-repo count.
 
-Both variants implement mandatory Socket Pattern: Angular sibling contracts + component-scoped viewmodel + delegating page; Java module-root inbound port + pure use case + internal repository port + adapter. Coding-guidelines evidence is recorded separately before review (`--record`); successful build gates do not approve stories or commits.
+Both variants implement mandatory Contract Flow: Angular sibling contracts + component-scoped viewmodel + delegating page; Java module-root inbound port + pure use case + internal repository port + adapter. Coding-guidelines evidence is recorded separately before review (`--record`); successful build gates do not approve stories or commits.
 
 Business rules always belong in the backend in both variants. Frontend viewmodels only handle UI state; business data/constraints/defaults/validation decisions come through the approved OpenAPI contract. Angular gates include the numeric `frontend-business-rules` heuristic. Before review, pass `--record <run-record.json>` with `frontendBusinessRules` status/evidence/contract; before delivery, a distinct reviewer records `.review` verification beyond the heuristic. Java security review and human approvals remain mandatory.
 

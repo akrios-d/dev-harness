@@ -121,8 +121,8 @@ export function decide({
   }
   const evidence = checkCodingGuidelines(runRecord, us.acs.map((ac) => ac.id));
   if (!evidence.ok) return { step: 'gates', role: 'lead', reason: 'Mandatory coding-guidelines evidence is incomplete.', blockers: evidence.findings };
-  if (['backend', 'frontend'].includes(runRecord.repo) && (!['go', 'not-applicable'].includes(runRecord.socketPattern?.status) || !runRecord.socketPattern?.evidence?.trim())) {
-    return { step: 'gates', role: 'lead', reason: 'Mandatory Socket Pattern gate evidence is pending.' };
+  if (['backend', 'frontend'].includes(runRecord.repo) && (!['go', 'not-applicable'].includes(runRecord.contractFlow?.status) || !runRecord.contractFlow?.evidence?.trim())) {
+    return { step: 'gates', role: 'lead', reason: 'Mandatory Contract Flow gate evidence is pending.' };
   }
   if (runRecord.repo === 'backend') {
     const config = checkSpringConfigYamlEvidence(runRecord);

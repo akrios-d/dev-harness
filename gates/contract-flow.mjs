@@ -70,7 +70,7 @@ function templateProblems(text) {
   });
 }
 
-export function checkSocketPattern(root) {
+export function checkContractFlow(root) {
   const files = walk(join(root, 'src'), ['.ts'])
     .filter((f) => !/[/\\](?:generated|api-client)[/\\]/i.test(f) && !f.endsWith('.spec.ts') && !f.endsWith('.d.ts'));
   const contents = new Map(files.map((f) => [f, read(f)]));
@@ -157,14 +157,14 @@ export function checkSocketPattern(root) {
       fail('screen must declare a literal templateUrl or inline template');
     }
   }
-  return { name: 'socket-pattern', ok: findings.length === 0,
+  return { name: 'contract-flow', ok: findings.length === 0,
     status: screens.length ? (findings.length ? 'no-go' : 'go') : 'not-applicable',
     findings, screens, notApplicable };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const r = checkSocketPattern(process.cwd());
-  console.log(`${r.ok ? 'PASS' : 'FAIL'} socket-pattern (${r.status}, ${r.screens.length} screens, ${r.notApplicable.length} non-screen components)`);
+  const r = checkContractFlow(process.cwd());
+  console.log(`${r.ok ? 'PASS' : 'FAIL'} contract-flow (${r.status}, ${r.screens.length} screens, ${r.notApplicable.length} non-screen components)`);
   for (const finding of r.findings) console.error(finding);
   process.exit(r.ok ? 0 : 1);
 }

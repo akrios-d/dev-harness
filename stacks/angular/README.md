@@ -1,8 +1,8 @@
 # Angular screen conventions (mandatory)
 
-Every screen follows `skills/socket-pattern/SKILL.md` (MVVM hexagonal), regardless of contracts-repo mode. Setup installs it alongside coding-guidelines and conventional-commit in the project's skill directory.
+Every screen follows `skills/contract-flow/SKILL.md` (MVVM hexagonal), regardless of contracts-repo mode. Setup installs it alongside coding-guidelines and conventional-commit in the project's skill directory.
 
-**Folder per screen (mandatory).** Every screen lives in its own folder named after it, e.g. `pages/orders/orders.{contracts,viewmodel,page}.ts` + `orders.page.html` (plus its spec). Never mix several screens' files in one folder. `socket-pattern` treats the old flat layout (or two screens sharing a folder) as a **failure**, not a warning; migrate by moving the files into `<screen>/` and fixing imports/routes.
+**Folder per screen (mandatory).** Every screen lives in its own folder named after it, e.g. `pages/orders/orders.{contracts,viewmodel,page}.ts` + `orders.page.html` (plus its spec). Never mix several screens' files in one folder. `contract-flow` treats the old flat layout (or two screens sharing a folder) as a **failure**, not a warning; migrate by moving the files into `<screen>/` and fixing imports/routes.
 
 | File | Responsibility |
 | --- | --- |
@@ -11,9 +11,9 @@ Every screen follows `skills/socket-pattern/SKILL.md` (MVVM hexagonal), regardle
 | `orders.page.ts` | Import sibling contracts; implement the same View + Controller; delegate view state and actions. Routing, translation and awaiting model outcomes for navigation are UI responsibilities, not data access. Type-only imports are allowed. |
 | `orders.page.html` | Bind exposed view state and invoke controller methods. Move UI comparisons, ternaries, filtering and mutations to the viewmodel; business derivations go to the backend, not the viewmodel. Form changes call controller handlers, not `signal.set` from the template. |
 
-Small shared visual components and the root router shell are not screens. `gates/socket-pattern.mjs` detects `@Component` files ending in `.page.ts` plus directly imported eager `component:` and literal lazy `loadComponent: ... import('./...')` targets. A route target named `orders.component.ts` or `orders.ts` uses `orders.contracts.ts` and `orders.viewmodel.ts`. Non-screen components are explicitly reported **not-applicable**, not silently skipped. Generated code and specs are excluded.
+Small shared visual components and the root router shell are not screens. `gates/contract-flow.mjs` detects `@Component` files ending in `.page.ts` plus directly imported eager `component:` and literal lazy `loadComponent: ... import('./...')` targets. A route target named `orders.component.ts` or `orders.ts` uses `orders.contracts.ts` and `orders.viewmodel.ts`. Non-screen components are explicitly reported **not-applicable**, not silently skipped. Generated code and specs are excluded.
 
-Run `node <harness>/gates/socket-pattern.mjs` from the project, or the normal Angular gates. The dependency-free gate checks literal local imports, non-empty ports, shared `implements`, HTTP/data-service access, state transformations and template expressions. It is a conservative lexical check, **not a TypeScript compiler or semantic proof**: path-alias/barrel/dynamically composed routes must use `.page.ts` names for detection; generics/complex interface declarations may require review or simpler declarations. Type-check/lint/tests and a distinct reviewer remain required. Review verifies actual methods match the contracts, model isolation, per-screen provider scope and absence of hidden data logic.
+Run `node <harness>/gates/contract-flow.mjs` from the project, or the normal Angular gates. The dependency-free gate checks literal local imports, non-empty ports, shared `implements`, HTTP/data-service access, state transformations and template expressions. It is a conservative lexical check, **not a TypeScript compiler or semantic proof**: path-alias/barrel/dynamically composed routes must use `.page.ts` names for detection; generics/complex interface declarations may require review or simpler declarations. Type-check/lint/tests and a distinct reviewer remain required. Review verifies actual methods match the contracts, model isolation, per-screen provider scope and absence of hidden data logic.
 
 `examples/frontend` and `examples/two-repo/frontend` demonstrate the pattern with component-scoped viewmodels, generated types, i18n and unchanged HTTP behavior.
 
@@ -46,7 +46,7 @@ inspect real telemetry payloads independently.
 
 In both contract layouts, business rules ALWAYS belong in the backend: formulas, business constants, limits, business defaults and business-rule validations. Angular only presents/formats data, collects input and calls the generated client. Business data, constraints, defaults and validation decisions must come from the backend's human-approved OpenAPI contract. Bind returned metadata (for example `[max]="constraints.maximum"`), display backend error codes through i18n, and format with locale-aware pipes; never calculate totals, infer eligibility, invent defaults or duplicate validation policy locally. Missing metadata reopens the model step for human approval and regeneration.
 
-Socket Pattern still applies. The viewmodel owns loading/error/UI state and delegates data access; it does not become a frontend business layer. This rule covers shared components, services and helpers too, even where the Socket gate says not-applicable.
+Contract Flow still applies. The viewmodel owns loading/error/UI state and delegates data access; it does not become a frontend business layer. This rule covers shared components, services and helpers too, even where the Contract Flow gate says not-applicable.
 
 Run `node <harness>/gates/frontend-business-rules.mjs` from the frontend root, or normal Angular gates. The small dependency-free lexical heuristic scans handwritten `src/**/*.ts` (including viewmodels, services, pages and helpers) and `src/**/*.html`, including literal inline Angular templates. It flags:
 

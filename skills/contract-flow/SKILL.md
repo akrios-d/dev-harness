@@ -1,17 +1,20 @@
 ---
-name: socket-pattern
-description: "Apply this skill whenever designing or implementing screens using the Socket Pattern — a Full-Stack Hexagonal architecture where every boundary is defined by an explicit interface contract. Triggers: creating a new screen, page, component, or feature; mentions of ViewModel, ModelView, ViewController, IView, IController, IModel, socket pattern, contracted MVVM, hexagonal, ports and adapters, plug and play architecture. Enforces: define IModel + IView + IController interfaces first, ModelView implements IModel+IView, ViewController implements IView+IController, IView is the shared port between them, no logic in templates."
+name: contract-flow
+description: "Apply the harness Contract Flow convention when implementing Angular screens or Java business boundaries: approved contract ownership, generation from the same revision, backend business rules and frontend UI state. Triggers: creating a screen, page, component or feature; ViewModel, IView, IController, IModel, contract flow, MVVM, ports and adapters. Enforces existing interface and dependency conventions; not a replacement architecture."
 ---
 
-# Socket Pattern — Full-Stack Hexagonal UI Architecture
+# Contract Flow — Harness Convention
 
-In this harness Socket Pattern is mandatory for Angular screens and Java business boundaries. Angular gate conventions are in `stacks/angular/README.md`; Java rules are in this skill's `README-backend.md` and `stacks/java/skills/java-modulith-backend.md`. Only these boundaries require ports; do not impose interfaces on every entity/helper.
+In this harness Contract Flow is mandatory for Angular screens and Java business boundaries. Angular gate conventions are in `stacks/angular/README.md`; Java rules are in this skill's `README-backend.md` and `stacks/java/skills/java-modulith-backend.md`. Only these boundaries require ports; do not impose interfaces on every entity/helper.
 
 Business rules always belong in the backend. Frontend ModelView/services own UI state and generated-client calls, not formulas, business constants, limits, defaults or business-rule validations. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout. Derivations below mean UI presentation only; permissions/eligibility are backend decisions, never inferred from frontend roles.
 
-A UI architecture where every boundary between layers is defined by an explicit interface contract before any implementation is written. The interface is the **socket** — it defines the shape. The implementation is the **plug** — it must conform to the shape.
-
-Coined as "Socket Pattern" for its USB analogy: any plug that fits the socket works, regardless of what's inside.
+Contract Flow connects an approved contract with a clear owner to generated Java
+DTOs and the frontend TypeScript client from the same revision. Backend business
+rules stay backend-owned; frontend consumers own UI state and presentation.
+Interfaces below define implementation boundaries; they are not new architecture.
+See `README.md` for ownership, migration and the distinction from Hexagonal
+(ports/adapters and dependency direction) and MVVM (view/viewmodel organization).
 
 ---
 
@@ -308,11 +311,13 @@ fun OrdersScreen(vm: OrderViewModel = viewModel()) {
 
 ## Connection to Hexagonal Architecture
 
-This pattern extends **Ports & Adapters (Hexagonal)** to the UI layer:
+Contract Flow uses existing **Ports & Adapters (Hexagonal)** dependency conventions
+alongside MVVM UI/viewmodel organization. It does not extend or replace either
+architecture. The implementation boundaries below support the delivery flow:
 
 ```
 Template / Markup              ← outer shell
-    ↕  IXxxView / IXxxController   ← UI port (Socket Pattern)
+    ↕  IXxxView / IXxxController   ← UI port (Contract Flow)
 ModelView + ViewController
     ↕  IXxxModel / IService        ← domain port
 Service layer
@@ -320,4 +325,6 @@ Service layer
 MongoDB / Dynamo / SendGrid    ← adapters
 ```
 
-Classic hexagonal defines ports only at the infrastructure boundary. The Socket Pattern closes the hexagon symmetrically — ports at every boundary, top to bottom.
+Hexagonal describes ports/adapters and dependency direction; MVVM describes
+view/viewmodel organization. Contract Flow describes harness ownership, approval,
+generation and evidence, while retaining the existing implementation checks.

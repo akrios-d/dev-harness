@@ -1,6 +1,7 @@
-# Socket Pattern — Backend Examples
+# Contract Flow — Backend Examples
 
-Real-world backend implementations of the Socket Pattern across Java, C#, and TypeScript.
+Backend interface examples supporting Contract Flow across Java, C#, and TypeScript.
+Contract Flow is a harness convention, not a replacement architecture; see `../README.md`.
 
 Each example uses the same fictional domain: **an e-commerce order processing system**
 that receives orders from external sources and persists them.
@@ -18,8 +19,8 @@ You build a system that:
 Six months later: the external source changes protocol. Or you swap the database.
 Or you add a second notification channel.
 
-**Without Socket Pattern:** you refactor everything.
-**With Socket Pattern:** you swap one plug.
+**Without an explicit boundary contract:** changes can spread into callers.
+**With an explicit boundary contract:** a conforming adapter can be replaced without changing the use case.
 
 ---
 
@@ -31,7 +32,7 @@ Or you add a second notification channel.
 
 ---
 
-## The Backend Socket Pattern
+## The Backend Contract Flow
 
 ```
 ┌─────────────────────────────────────────────────┐

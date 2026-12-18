@@ -23,6 +23,7 @@ function governanceProtocol(harness) {
     `Start execution telemetry and capture the change baseline before edits: node ${harness}/scripts/execution-telemetry.mjs start --root . --record <record> --run <run-id>; node ${harness}/scripts/change-guard.mjs snapshot --root . --record <record> --run <run-id>. Use only approved, change-linked sources with task-context prepare.`,
     `Prepare approved references only: node ${harness}/scripts/task-context.mjs prepare --root . --record <record> --run <run-id>. Capture sanitized test evidence with node ${harness}/scripts/evidence.mjs capture; see the guide for evidence kinds and required fields.`,
     `Before advancing, run: node ${harness}/scripts/next.mjs <change> --openspec <openspec-dir> --contracts <contracts-path> --record <record> --run <run-id>. Stop on any blocker; never bypass human approval, current evidence or same-revision Java/TypeScript generation.`,
+    'Record Contract Flow structural gate status and execution evidence under contractFlow in the run-record. This harness convention is not a replacement architecture or human approval.',
     `Record decision/correction/intervention events without prompts and check with node ${harness}/scripts/change-guard.mjs check --root . --record <record> --run <run-id> after work. Unexpected changes pause; never revert automatically. Close and report the run; import only real usage within the closed window; absent usage is unavailable, not zero.`,
   ].join('\n');
 }
@@ -42,11 +43,11 @@ export function copilotAgents(harness, stack, mode = 'backend') {
       `Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.\n` +
       `OBSERVABILITY is mandatory (POLICY): run observability; record observability status/evidence/signals/privacy before review and independent .review verification before delivery. Verify live traceparent correlation, metrics and privacy; lexical success is not runtime proof. No PII/secrets/full NIF in telemetry.\n` +
       `Mandatory sensitive-integrations: generic capability ports + mock adapters only; docs/integrations.md contains capability/input/output/state. Real client integration names/hosts/paths/contracts/credentials stay only in ignored private/ and application-private.yaml with explicit private profile, never tracked/generated artifacts or reports. Run sensitive-data; record sensitiveIntegrations status/evidence before review and independent .review before delivery. Lexical success is not proof; see POLICY.\n` +
-      (stack === 'angular' ? `Every Angular screen must follow .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md; run the socket-pattern gate.\n` : '') +
+      (stack === 'angular' ? `Every Angular screen must follow .github/skills/contract-flow/SKILL.md and ${harness}/stacks/angular/README.md; run the contract-flow gate.\n` : '') +
       (stack === 'angular' ? `Before building a component run node ${harness}/scripts/ds-lookup.mjs (package from the ds-package decision, designSystem.package in the run-record): use what the Design System provides, reuse project pieces, build only the gap, leave design questions pending. Run visual-fidelity (layout vs approved screenshot + axe); record visualFidelity (partial only with human-accepted diffs within the limits) and independent .review before delivery.\n` : '') +
       (stack === 'angular' ? `Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.\n` : '') +
       (stack === 'java' ? `Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record; BLOCK MERGE/FIX BEFORE MERGE verdicts stop review.\n` : '') +
-      (stack === 'java' ? `Java business boundaries must follow .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the socket-pattern-java gate.\n` : '') +
+      (stack === 'java' ? `Java business boundaries must follow .github/skills/contract-flow/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md; run the contract-flow-java gate.\n` : '') +
       (stack === 'java' ? `Spring configuration ALWAYS uses application.yaml and application-<profile>.yaml, never application*.properties or .yml. Run spring-config-yaml and record passing springConfigYaml status/evidence before review/delivery.\n` : '') +
       `Run \`node .harness/gates.mjs --record <run-record.json>\` before review. Do not commit, push or merge.\n`;
   }
@@ -65,11 +66,11 @@ export function devinPrompt(harness, stack, mode = 'backend') {
     "Business rules ALWAYS belong in the backend; frontend only presents/formats, collects input and calls the generated client. Business data, constraints, defaults and validation decisions come through the backend's human-approved OpenAPI contract in either layout.",
     'OBSERVABILITY is mandatory (POLICY): run observability; record observability status/evidence/signals/privacy before review and independent .review verification before delivery. Verify live traceparent correlation, metrics and privacy; lexical success is not runtime proof. No PII/secrets/full NIF in telemetry.',
     'Mandatory sensitive-integrations: generic capability ports + mock adapters only; docs/integrations.md contains capability/input/output/state. Real client integration names/hosts/paths/contracts/credentials stay only in ignored private/ and application-private.yaml with explicit private profile, never tracked/generated artifacts or reports. Run sensitive-data; record sensitiveIntegrations status/evidence before review and independent .review before delivery. Lexical success is not proof; see POLICY.',
-    ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/socket-pattern/SKILL.md and ${harness}/stacks/angular/README.md. Run the socket-pattern gate.`] : []),
+    ...(stack === 'angular' ? [`Mandatory for every Angular screen: read .github/skills/contract-flow/SKILL.md and ${harness}/stacks/angular/README.md. Run the contract-flow gate.`] : []),
     ...(stack === 'angular' ? [`Before building a component run node ${harness}/scripts/ds-lookup.mjs (ds-package decision / designSystem.package); build only the gap. Run visual-fidelity (layout vs approved screenshot + axe); record visualFidelity (partial only with human-accepted diffs within limits) and independent .review before delivery.`] : []),
     ...(stack === 'angular' ? ['Viewmodels own UI state, never business rules. Run frontend-business-rules; record frontendBusinessRules status/evidence/contract before review and independent .review ownership evidence before delivery. The lexical heuristic is not semantic proof.'] : []),
     ...(stack === 'java' ? ['Mandatory for backend review: read .github/skills/backend-security-review/SKILL.md, run it on the change, and record the report summary under securityReview in the run-record. Verdicts BLOCK MERGE/FIX BEFORE MERGE stop review; recording evidence is not approval.'] : []),
-    ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/socket-pattern/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the socket-pattern-java gate.`] : []),
+    ...(stack === 'java' ? [`Mandatory for Java business boundaries: read .github/skills/contract-flow/README-backend.md and ${harness}/stacks/java/skills/java-modulith-backend.md. Run the contract-flow-java gate.`] : []),
     ...(stack === 'java' ? ['Spring configuration ALWAYS uses application.yaml and application-<profile>.yaml, never application*.properties or .yml. Run spring-config-yaml and record passing springConfigYaml status/evidence before review/delivery.'] : []),
     `Ask the driver for the next step: node ${harness}/scripts/next.mjs <change> --openspec <openspec-dir> --contracts ${backend ? '<backend-repo>/docs' : '<contracts-path>'}`,
     ...(backend
@@ -82,7 +83,7 @@ export function devinPrompt(harness, stack, mode = 'backend') {
 }
 
 export function installSkills(harness, target, stack) {
-  const names = ['coding-guidelines', 'client-rules', 'conventional-commit', 'socket-pattern', ...(stack === 'java' ? ['backend-security-review'] : [])];
+  const names = ['coding-guidelines', 'client-rules', 'conventional-commit', 'contract-flow', ...(stack === 'java' ? ['backend-security-review'] : [])];
   for (const name of names) {
     const destination = join(target, '.github', 'skills', name);
     mkdirSync(destination, { recursive: true });
