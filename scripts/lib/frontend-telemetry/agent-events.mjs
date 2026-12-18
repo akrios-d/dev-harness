@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { appendPrivateLines, privateFile, readPrivateInput, readPrivateJson } from '../private-store.mjs';
 
@@ -14,17 +14,19 @@ export function installTelemetryHooks(root) {
   }
   mkdirSync(folder, { recursive: true });
   const hook = (action) => [{ type: 'command', command: `node .harness/harness.mjs hook ${action}`, cwd: '.', timeoutSec: 10 }];
+  const previous = { version: 1, hooks: { subagentStart: hook('agent-start'), subagentStop: hook('agent-stop') } };
+  const current = { version: 1, hooks: { preToolUse: hook('pre-read'), ...previous.hooks } };
+  const render = (config) => `${JSON.stringify(config, null, 2)}\n`;
   try {
-    writeFileSync(file, `${JSON.stringify({ version: 1, hooks: {
-      subagentStart: hook('agent-start'), subagentStop: hook('agent-stop'),
-    } }, null, 2)}\n`, { flag: 'wx' });
+    writeFileSync(file, render(current), { flag: 'wx' });
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
+    if (lstatSync(file).isFile() && readFileSync(file, 'utf8') === render(previous)) writeFileSync(file, render(current));
   }
 }
 
 export async function captureAgentHook(root, kind, input) {
-  if (!['agent-start', 'agent-stop'].includes(kind)) throw new Error('unsupported telemetry hook');
+  if (!['agent-start', 'agent-stop', 'pre-read'].includes(kind)) throw new Error('unsupported telemetry hook');
   let json = '';
   input.setEncoding('utf8');
   for await (const chunk of input) {
@@ -32,6 +34,12 @@ export async function captureAgentHook(root, kind, input) {
     if (json.length > 128 * 1024) throw new Error('hook payload exceeds 128 KiB');
   }
   const data = JSON.parse(json);
+  if (kind === 'pre-read') {
+    const { readScopeDecision } = await import('../telemetry-read-scope.mjs');
+    const decision = readScopeDecision(root, data, process.env.HARNESS_RUN_ID, process.env.HARNESS_TASK_ACTION);
+    if (decision) console.log(JSON.stringify(decision));
+    return;
+  }
   const agent = data.agent_type ?? data.agentName ?? data.agent_name ?? data.agentType;
   const agentId = data.agent_id ?? data.agentId;
   const session = data.session_id ?? data.sessionId;

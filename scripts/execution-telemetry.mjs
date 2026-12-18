@@ -39,7 +39,7 @@ const VALUE_OPTIONS = new Set([
   '--root', '--record', '--run', '--kind', '--stage', '--gate', '--agent', '--activity', '--status',
   '--outcome', '--cycle', '--actor', '--note', '--file', '--tariff', '--format', '--at',
   '--benchmark', '--against', '--against-record', '--baseline', '--usage', '--port', '--out',
-  '--task', '--attempt', '--brief-chars', '--packet-chars', '--task-chars',
+  '--task', '--attempt', '--brief-chars', '--packet-chars', '--task-chars', '--action', '--exit',
 ]);
 
 function parseArgs(argv) {

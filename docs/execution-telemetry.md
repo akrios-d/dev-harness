@@ -145,10 +145,28 @@ prints the same task-log schema. Backend-only details, including normalized
 AIU and tariff-based estimates, stay in `usage.json`.
 
 `next.mjs` records one `loop-calls.jsonl` entry when linked to an active run.
+Its existing OpenSpec decision stays authoritative. The returned `action`
+contains an ID and either a dispatch (role, task file, attempt and input
+files) or a human wait. An unchanged pending action is repeated, not
+recounted as a dispatch. Pass `--done <action-id>` to acknowledge the
+return and reevaluate the decision. An acknowledgment is not gate
+evidence or approval. An actual dispatch of the same task after a return
+is counted as a retry. `--packet <path>` can be repeated to hand the
+agent a private Markdown packet from this run's `packets/` or `context/`
+directory. Character counts and packet section bytes are measured at
+dispatch. To associate a measured gate result, record it before `--done`
+with `event --action <action-id>` and, when recorded by the runner,
+`--exit <code>`. Reports keep the gate label and failure classification,
+not raw output or diagnosis text.
+
 Setup installs Copilot subagent start/stop hooks. They record role and time
 with a hashed correlation key, not the raw IDs or hook payload. A unique
 matching hook interval takes precedence over dispatch-to-return time.
 If multiple runs are open, set `HARNESS_RUN_ID` to select one for hooks.
+For scoped Copilot read tools, launch the worker with `HARNESS_RUN_ID`
+and `HARNESS_TASK_ACTION`. The read hook rejects outside-project paths
+and symlink targets and refuses stale action IDs. It does not mediate shell
+commands or grant access to external files.
 Compatible executors may also provide dispatch and decision entries in that
 file. Task files under `tasks/` use `<screen>.<step>.<attempt>.md` and may
 name a brief under `briefs/`; dispatch `read` entries may name files under
@@ -156,13 +174,25 @@ that run's `packets/` or `context/`. Only measurements and allowlisted
 classifications are projected: the text of tasks, briefs, packets, and
 failure reasons is never copied into telemetry. When supplied by the
 executor, `driver.rounds` contributes visual-round counts and redacted item
-labels. `.harness/catalog.json` and
+labels. For a native correction dispatch, pass `--visual-report <path>` at
+dispatch and again with `--done`. The ignored JSON must contain
+`referenceSha256` and `screens`, each with a unique `id`, `viewport`, and
+explicit `majorDiffs` and `axeViolations` arrays of stable finding IDs.
+The comparison requires the same reference, screens and viewports. It
+records fixed, added and remaining findings, without treating a
+measurement as approval. `.harness/catalog.json` and
 `.harness/specs/<screen>/spec.json` contribute aggregate component
 categories, never component selectors. The backend does not create
-screenshots, visual rounds, task prompts, or dispatches on behalf of an
-executor. Missing evidence remains unavailable; no telemetry data grants
+screenshots or run a browser comparison. A correction round measures
+only the before/after reports supplied by the project tooling.
+Missing evidence remains unavailable; no telemetry data grants
 approval. The files remain private (`0600`, directories `0700`); review
 before sharing.
+
+To compare all four serialized artifacts on the same populated synthetic
+scenario, run `node scripts/check-telemetry-parity.mjs <frontend-checkout>`.
+The check uses a read-only reference checkout and reports differences
+without masking workflow, inventory, or text changes.
 
 ## Usage and cost semantics
 

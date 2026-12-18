@@ -12,6 +12,8 @@ import { readDevinUsage } from './usage/devin-local.mjs';
 import { activityPath, readActivity } from './execution-activity.mjs';
 import { ensurePrivateDirectories, privateFile, readPrivateInput, readPrivateJson, writePrivateJson } from './private-store.mjs';
 import { WORK_ID, workId } from './openspec.mjs';
+import { dispatchDecision, pendingAction, withDispatchLock } from './telemetry-dispatch.mjs';
+import { loadVisualMeasurement } from './telemetry-visual.mjs';
 
 export const RUN_DIR = '.harness/run';
 export const TELEMETRY_DIR = '.harness/runs';
@@ -145,8 +147,11 @@ function usageCall(span, telemetry, identity, windows) {
     stage: stage.value,
     gate: gate.value,
     agent: agentName,
-    agentSource: agent.value ? 'recorded agent interval' : agentName ? 'agent name on the span' : null,
+    agentSource: agent.value ? agent.event?.action
+      ? agent.event.timeSource === 'subagent hooks' ? 'subagent hook interval' : 'dispatch window'
+      : 'recorded agent interval' : agentName ? 'agent name on the span' : null,
     attempt: agent.event?.attempt ?? null,
+    ...(agent.event?.action ? { action: agent.event.action } : {}),
     taskId: agent.event?.taskId ?? null,
     context: span.context ?? null,
     fixed: span.fixed ?? null,
@@ -217,13 +222,30 @@ export function startRun({ root = process.cwd(), recordPath, runId, at = new Dat
   return { file: relPath, activityFile: activityPath(relPath), runId, startedAt: atIso };
 }
 
-export function recordDriverCall({ root = process.cwd(), recordPath, runId, startedAt, decision }) {
+export function recordDriverCall({ root = process.cwd(), recordPath, runId, startedAt, decision, done = null, at, visualReport, packets = [] }) {
   const base = resolve(root);
   const record = recordFile(base, recordPath);
-  const { relPath, telemetry } = loadRun(base, record.identity, runId, { matchContractVersion: false });
-  if (telemetry.finishedAt || startedAt < telemetry.createdAt) return;
+  const { relPath } = loadRun(base, record.identity, runId, { matchContractVersion: false });
   const dir = posix.dirname(relPath);
-  const pinned = callLog(base, dir).findLast((call) => call.devinAfter?.length)?.devinAfter;
+  return withDispatchLock(base, dir, (calls) => {
+    const { telemetry } = loadRun(base, record.identity, runId, { matchContractVersion: false });
+    if (telemetry.finishedAt) throw new Error(`run ${runId} is already closed`);
+    const began = iso(startedAt);
+    const ended = iso(at ?? new Date().toISOString());
+    if (began < telemetry.createdAt || ended < began || (calls.length && ended < calls.at(-1).at)) {
+      throw new Error('driver call timestamps are out of order');
+    }
+    const measurement = visualReport ? loadVisualMeasurement(base, visualReport) : null;
+    const next = dispatchDecision(base, dir, record.identity, decision, calls, done, measurement, packets);
+    recordLoop(base, dir, telemetry, calls, next, { startedAt: began, at, done });
+    return { ...next.action,
+      ...(next.dispatches ? { dispatches: next.dispatches.map(({ fingerprints, ...dispatch }) => dispatch) } : {}),
+      repeated: next.repeated };
+  });
+}
+
+function recordLoop(base, dir, telemetry, calls, next, { startedAt, at, done }) {
+  const pinned = calls.findLast((call) => call.devinAfter?.length)?.devinAfter;
   let devin;
   let requests;
   try {
@@ -234,8 +256,8 @@ export function recordDriverCall({ root = process.cwd(), recordPath, runId, star
     devin = { status: 'unreadable' };
   }
   writeLoopCall(base, dir, {
-    startedAt, at: new Date().toISOString(), done: null, choice: null, reopen: false, request: false,
-    repeated: false, refused: 0, action: { id: null, type: 'next', step: label(decision.step, 'driver step'), result: null }, ran: [],
+    startedAt, at: at ? iso(at) : new Date().toISOString(), done, choice: null, reopen: false, request: false,
+    ...next, refused: 0, ran: [],
     devinAfter: devin.samples, devinStatus: devin.status,
     ...(requests?.length ? { devinRequests: requests } : {}),
   });
@@ -253,24 +275,36 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
   const start = Date.parse(telemetry.createdAt);
   if (time < start) fail('event timestamp is before run start');
   if (kind === 'run-end') {
-    if (events.some((event) => time < Date.parse(event.at))) fail('run-end timestamp is before the latest event');
-    const outcome = label(input.outcome, '--outcome', true)?.toUpperCase() ?? null;
-    if (outcome != null && !RUN_OUTCOMES.includes(outcome)) fail('run outcome must be PASS, PARTIAL, FAIL or BLOCKED');
-    const open = events.filter((event) => event.kind.endsWith('-start')).filter((event) => (
-      !events.some((candidate) => candidate.kind === event.kind.replace('-start', '-end') && candidate.activity === event.activity)
-    ));
-    if (open.length) fail(`cannot end run with open activities: ${open.map((event) => event.activity).join(', ')}`);
-    telemetry.finishedAt = atIso;
-    telemetry.status = 'done';
-    telemetry.result = outcome;
-    save(recordInfo, telemetry, file, relPath);
-    return { runId, endedAt: atIso, durationMs: time - start };
+    return withDispatchLock(base, posix.dirname(relPath), (calls) => {
+      const { telemetry: current } = loadRun(base, recordInfo.identity, runId);
+      if (current.finishedAt) fail(`run ${runId} is already closed`);
+      const lastCall = calls.at(-1)?.at;
+      if (lastCall && atIso < lastCall) fail('run-end timestamp is before the latest driver call');
+      const currentEvents = current.driver.log;
+      if (currentEvents.some((event) => time < Date.parse(event.at))) fail('run-end timestamp is before the latest event');
+      const outcome = label(input.outcome, '--outcome', true)?.toUpperCase() ?? null;
+      if (outcome != null && !RUN_OUTCOMES.includes(outcome)) fail('run outcome must be PASS, PARTIAL, FAIL or BLOCKED');
+      const open = currentEvents.filter((event) => event.kind.endsWith('-start')).filter((event) => (
+        !currentEvents.some((candidate) => candidate.kind === event.kind.replace('-start', '-end') && candidate.activity === event.activity)
+      ));
+      if (open.length) fail(`cannot end run with open activities: ${open.map((event) => event.activity).join(', ')}`);
+      current.finishedAt = atIso;
+      current.status = 'done';
+      current.result = outcome;
+      save(recordFile(base, recordPath), current, file, relPath);
+      return { runId, endedAt: atIso, durationMs: time - start };
+    });
   }
 
   const validKinds = [...PAIRED_KINDS.flatMap((kind) => [`${kind}-start`, `${kind}-end`]), 'decision', 'gate', 'correction', 'human-intervention'];
   if (!validKinds.includes(kind)) fail(`unsupported event kind: ${kind}`);
   const stage = label(input.stage, '--stage');
   const gate = label(input.gate, '--gate', !kind.startsWith('gate'));
+  const action = label(input.action, '--action', true);
+  if (action && (!['gate', 'gate-end'].includes(kind) ||
+      pendingAction(callLog(base, posix.dirname(relPath)))?.action.id !== action)) {
+    fail('--action must link a gate result to the current pending action');
+  }
   const agent = label(input.agent, '--agent', !kind.startsWith('agent'));
   const activity = label(input.activity, '--activity', !kind.endsWith('-start') && !kind.endsWith('-end'));
   const status = label(input.status, '--status', !['gate', 'gate-end'].includes(kind));
@@ -295,6 +329,8 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
   const taskId = hasDispatch ? label(input.task, '--task') : null;
   if (taskId && !/^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(taskId)) fail('--task must use screen:step');
   const attempt = count('attempt', 1);
+  const exit = count('exit');
+  if (exit != null && !['gate', 'gate-end'].includes(kind)) fail('--exit belongs to gate results');
   if (hasDispatch && attempt == null) fail('--attempt is required for a task dispatch');
   const [brief, packet, task] = ['brief-chars', 'packet-chars', 'task-chars'].map((key) => count(key));
   const measured = [brief, packet, task].every((value) => value != null);
@@ -316,7 +352,7 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
   }
   events.push({
     id: `event-${events.length + 1}`, at: atIso, kind, actor, stage, gate, agent, activity,
-    outcome, status, cycle, durationMs, note, ...dispatch,
+    outcome, status, cycle, durationMs, note, ...(action ? { action } : {}), ...(exit != null ? { exit } : {}), ...dispatch,
   });
   if (kind === 'agent-start' && taskId) {
     const [id, step] = taskId.split(':');
@@ -355,7 +391,7 @@ function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPa
 function projectUsage(root, relPath, telemetry, identity, source, load, { tariffPath = null, at = new Date().toISOString() } = {}) {
   const runStart = Date.parse(telemetry.createdAt);
   const runEnd = telemetry.finishedAt ? Date.parse(telemetry.finishedAt) : Date.parse(at);
-  const { records, digest = null, operations = [] } = load(runStart, runEnd);
+  const { records, digest = null, operations = [], spans } = load(runStart, runEnd);
   const { windows } = loadRunInputs(root, posix.dirname(relPath), telemetry);
   const calls = records.filter((row) => row.at >= runStart && row.at <= runEnd)
     .map((row) => usageCall(row, telemetry, identity, windows));
@@ -368,6 +404,7 @@ function projectUsage(root, relPath, telemetry, identity, source, load, { tariff
     imports: [{ source, importedCallCount: calls.length, sourceDigest: digest }],
     calls,
     operations,
+    spans,
     tariff,
     costEstimate: estimateCost(calls, tariff),
   };
@@ -404,7 +441,7 @@ function copilotRecords(raw, runId, from, to) {
     cacheReadTokens: valid(span.cacheRead), cacheWriteTokens: valid(span.cacheWrite), reasoningTokens: valid(span.reasoning),
     context: valid(span.context), fixed: valid(span.fixed), limit: valid(span.limit),
   }));
-  return { records, digest, operations };
+  return { records, digest, operations, spans: selected.length };
 }
 
 export function importNormalizedUsage(options) {
@@ -540,12 +577,14 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath, usageE
       storedUsage.tariff),
     metering: storedUsage.calls.map((call) => ({
       agent: call.agent ?? 'unassigned', at: Date.parse(call.at), attempt: call.attempt ?? null,
+      action: call.action,
       ...(call.taskId ? { taskId: call.taskId } : {}),
       how: call.agentSource ?? (call.agent ? 'recorded attribution' : 'unassigned'),
       cacheRead: call.cacheReadTokens, model: call.model, input: call.inputTokens, output: call.outputTokens,
       context: call.context ?? null, fixed: call.fixed ?? null, limit: call.limit ?? null, usd: null,
     })),
     operations: storedUsage.operations ?? [],
+    spans: storedUsage.spans,
     costEstimate: storedUsage.costEstimate ?? { status: 'unavailable', amount: null, currency: null, effectiveDate: null },
   };
   return {

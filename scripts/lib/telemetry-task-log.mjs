@@ -68,7 +68,7 @@ function tokensFor(usage) {
     models: row.models, how: row.how, attribution: row.attribution,
   }));
   return {
-    available: true, source: usage.source, metering: usage.metering, operations: usage.operations ?? [], spans: null,
+    available: true, source: usage.source, metering: usage.metering, operations: usage.operations ?? [], spans: usage.spans ?? null,
     calls: usage.reportedCallCount, perAgent, total: { calls: usage.reportedCallCount, ...metrics(usage.totals) },
   };
 }
@@ -103,7 +103,9 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
       ...(row.kind === 'agent' ? { whoId: row.name, role: row.name } : { step: row.name }),
       what: row.what, taskId: row.taskId, attempt: row.attempt, ms: row.ms, outcome: row.outcome, input: row.input,
       action: row.action, decision: row.decision, task: row.task, fix,
-      ...(row.kind === 'agent' ? { modelSource: null, timeSource: row.timeSource ?? 'recorded activity' } : {}),
+      ...(row.kind === 'agent' ? { tier: row.tier, model: row.model, escalated: row.escalated,
+        modelSource: row.modelSource ?? null, timeSource: row.timeSource ?? 'recorded activity' } : {}),
+      ...(row.checkId ? { checkId: row.checkId, checkAt: row.checkAt, exit: row.exit, diagnostic: row.diagnostic } : {}),
       at: row.at, offsetMs: t - start,
     };
   }).sort((a, b) => a.t - b.t || Number(a.kind === 'agent') - Number(b.kind === 'agent'));
@@ -121,7 +123,10 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
         max: inputs.length === mine.length ? Math.max(...inputs.map((row) => row.input.total)) : null,
         total: inputs.length === mine.length ? inputs.reduce((sum, row) => sum + row.input.total, 0) : null,
         perDispatch: inputs.map(({ taskId, attempt, input }) => ({ taskId, attempt, ...input })),
-      }, gates: [],
+      }, gates: mine.flatMap((row) => {
+        const check = report.events.find((event) => event.id === row.checkId);
+        return check?.exit == null ? [] : [{ task: row.taskId, step: check.gate, exit: check.exit, at: check.at }];
+      }),
     };
   });
   const fixCycles = [...new Set(agentRows.filter((row) => row.fix).map((row) => row.taskId))].map((taskId) => {
@@ -133,15 +138,21 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
       attempts: fixes.map(({ attempt, fix, ms }) => ({ attempt, failed: fix.failed, closed: fix.closed, closedBy: fix.closedBy, ms })) };
   });
   const callCount = report.inputs?.callCount ?? null;
-  const pending = partial && rows.findLast((row) => row.decision && row.status === 'waiting');
+  const pending = partial && report.inputs?.pending;
+  const hasCalls = callCount != null;
+  const dispatchWindows = rows.filter((row) => row.dispatchAt).map((row) => ({ t: Date.parse(row.dispatchAt), ms: row.dispatchMs }));
+  const agentsMs = dispatchWindows.length ? elapsed(dispatchWindows) : elapsed(agentRows) ?? (hasCalls && !agentRows.length ? 0 : null);
+  const personMs = elapsed(timeline.filter((row) => row.kind === 'person' && row.ms != null)) ?? (hasCalls ? 0 : null);
+  const scripts = rows.filter((row) => ['pipeline', 'tool'].includes(row.kind) && row.ms != null);
+  const scriptsMs = elapsed(scripts.map((row) => ({ t: Date.parse(row.at), ms: row.ms }))) ?? (hasCalls ? 0 : null);
   return {
     schema: 1, run: report.runId, generatedAt, partial,
     flow: { tasks: (report.tasks ?? []).map(({ step, status }) => ({ step, status })),
-      pending: pending ? { type: pending.decision, step: pending.name } : null },
+      pending: pending ? { type: pending.type, step: pending.step } : null },
     header: {
-      request: null, playbook: null, result: partial ? 'open' : report.outcome,
+      request: null, playbook: null, result: partial ? pending ? `open: stopped at ${pending.type} (${pending.step}) ${pending.id}` : 'open' : report.outcome,
       start: report.startedAt, end, wallMs, calls: callCount, callsSource: callCount == null ? null : 'loop-calls.jsonl',
-      dispatches: agentRows.length && agentRows.every((row) => row.taskId) ? agentRows.length : null,
+      dispatches: (hasCalls || agentRows.length) && agentRows.every((row) => row.taskId) ? agentRows.length : null,
       dispatchActions: report.inputs?.dispatchActions ?? null,
       tool: report.usage.tool, harness: harnessVersion(), node: process.version, os: `${platform()} ${release()}`,
     },
@@ -151,9 +162,9 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
     ...(report.inputs?.devinStatus ? { devinStatus: report.inputs.devinStatus } : {}),
     timeline, agents, fixCycles, rounds: report.inputs?.rounds ?? {},
     time: {
-      wallMs, agentsMs: elapsed(agentRows), scriptsMs: null,
-      personMs: elapsed(timeline.filter((row) => row.kind === 'person' && row.ms != null)),
-      otherMs: null, pipelineMs: elapsed(timeline.filter((row) => row.kind === 'pipeline')),
+      wallMs, agentsMs, scriptsMs, personMs,
+      otherMs: [agentsMs, scriptsMs, personMs].every(Number.isFinite) ? Math.max(0, wallMs - agentsMs - scriptsMs - personMs) : null,
+      pipelineMs: elapsed(timeline.filter((row) => row.kind === 'pipeline')) ?? (hasCalls ? 0 : null),
       longest: timeline.filter((row) => row.ms != null).sort((a, b) => b.ms - a.ms).slice(0, 5)
         .map(({ who, whoId, what, ms, offsetMs }) => ({ who: whoId ?? who, what, ms, offsetMs })),
     },
@@ -175,8 +186,10 @@ export function eventCsv(report) {
 export function dashboardData(report, log = buildTaskLog(report)) {
   const { start, end, wallMs, calls, dispatches, result } = log.header;
   const events = timelineRows(report);
-  const project = ({ kind, name, at, ms, attempt, taskId, input, status, timeSource, action, decision }) => (
-    { kind, name, at, ms, attempt, taskId, input, status, source: timeSource, action, decision });
+  const project = ({ kind, name, at, ms, attempt, taskId, input, status, timeSource, action, decision, checkId, checkAt, exit, diagnostic }) => (
+    { kind, name, at, ms, attempt, taskId,
+      input: input && { brief: input.brief, packet: input.packet, task: input.task, total: input.total },
+      status, source: timeSource, action, decision, checkId, checkAt, exit, diagnostic });
   const rows = events.filter((row) => !row.observed).map(project);
   for (const { kind, index, parentIndex, containerIndex, name, parent, at, ms, status } of log.operations ?? []) {
     if (Number.isFinite(at) && Math.abs(at) <= 8640000000000000) {

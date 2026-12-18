@@ -7,10 +7,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, startRun } from '../lib/execution-telemetry.mjs';
+import { buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordDriverCall, recordEvent, startRun } from '../lib/execution-telemetry.mjs';
 import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
 import { publishDashboard, readBaseline } from '../lib/telemetry-dashboard.mjs';
-import { runProfile, screenMetrics } from '../lib/telemetry-task-log.mjs';
+import { buildTaskLog, runProfile, screenMetrics } from '../lib/telemetry-task-log.mjs';
+import { readScopeDecision } from '../lib/telemetry-read-scope.mjs';
 import { serveDashboard } from '../lib/telemetry-live.mjs';
 import { serveCollector } from '../lib/frontend-telemetry/devin-collector.mjs';
 import { hookInterval, readAgentEvents } from '../lib/frontend-telemetry/agent-events.mjs';
@@ -51,6 +52,77 @@ function finishedRun(root) {
   recordEvent({ root, recordPath, runId, kind: 'stage-end', stage: 'implementation', activity: 'impl', outcome: 'complete', at: at(6) });
   recordEvent({ root, recordPath, runId, kind: 'run-end', at: at(7) });
 }
+
+test('driver measures dispatch, actual retries, scoped reads, gate diagnostics and human wait', (t) => {
+  const root = realpathSync(project(t));
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0) });
+  const advance = (minute, decision, done, packets) => recordDriverCall({
+    ...common, startedAt: at(minute), at: at(minute), decision, done, packets,
+  });
+  const work = { step: 'gates', role: 'lead' };
+  const packet = `${runDir}/packets/sample.md`;
+  mkdirSync(dirname(join(root, packet)));
+  const original = '## Story\nApproved input.\n';
+  writeFileSync(join(root, packet), original);
+  const first = advance(1, work, undefined, [packet]);
+  writeFileSync(join(root, packet), 'Changed after dispatch.');
+  assert.equal(first.type, 'dispatch');
+  assert.match(first.dispatches[0].task, /\.1\.md$/);
+  assert.equal(advance(2, work).id, first.id);
+  assert.throws(() => advance(2, work, 'wrong-id'), /pending action/);
+  const read = (path, action = first.id) => readScopeDecision(root, { tool_name: 'view', tool_input: { path } }, runId, action);
+  assert.equal(read('.gitignore'), undefined);
+  symlinkSync(dirname(root), join(root, 'foreign'));
+  assert.equal(read('foreign/outside.md').permissionDecision, 'deny');
+  assert.equal(read('../outside.md').permissionDecision, 'deny');
+  recordEvent({ ...common, kind: 'gate', gate: 'unit', status: 'fail', exit: 2, stage: 'gates', action: first.id, at: at(2, 30) });
+  const second = advance(3, work, first.id);
+  assert.equal(read('.gitignore').permissionDecision, 'deny');
+  assert.equal(second.dispatches[0].attempt, 2);
+  const wait = advance(4, { step: 'approval', role: 'human' }, second.id);
+  advance(5, { step: 'delivery', role: 'delivery' }, wait.id);
+  recordEvent({ ...common, kind: 'run-end', outcome: 'PASS', at: at(6) });
+  const report = buildReport(common);
+  const log = buildTaskLog(report);
+  assert.equal(log.header.calls, 5);
+  assert.equal(log.header.dispatchActions, 2);
+  assert.equal(log.agents[0].tasks.length, 2);
+  assert.equal(log.agents[0].gates[0].exit, 2);
+  assert.equal(log.agents[0].input.perDispatch[0].packet, original.length);
+  assert.deepEqual(log.agents[0].input.perDispatch[0].packetBytes, { story: Buffer.byteLength(original) });
+  assert.equal(log.inventory.duplicateChars, log.agents[0].input.perDispatch[1].brief);
+  assert.equal(log.timeline.find((row) => row.checkId).diagnostic.stage, 'unit');
+  assert.equal(log.time.personMs, 60000);
+  assert.equal(runProfile(report).metrics.retries, 1);
+  assert.equal(runProfile(report).metrics.retryMs, 60000);
+  assert.ok(runProfile(report).metrics.chars > 0);
+});
+
+test('visual correction rounds compare measured differences without exporting source subjects', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0) });
+  const visualReport = `${runDir}/visual.json`;
+  const write = (referenceSha256, majorDiffs) => writeFileSync(join(root, visualReport), JSON.stringify({
+    referenceSha256, screens: [{ id: 'screen', viewport: 'desktop', majorDiffs, axeViolations: [] }],
+  }));
+  const before = 'a'.repeat(64);
+  write(before, ['private-before', 'still-visible']);
+  const first = recordDriverCall({ ...common, startedAt: at(1), at: at(1),
+    decision: { step: 'correction', role: 'agent' }, visualReport });
+  const finish = () => recordDriverCall({ ...common, startedAt: at(2), at: at(2),
+    decision: { step: 'approval', role: 'human' }, done: first.id, visualReport });
+  write('b'.repeat(64), ['still-visible']);
+  assert.throws(finish, /same screens, viewports and reference/);
+  write(before, ['still-visible', 'private-after']);
+  finish();
+  const { rounds } = buildTaskLog(buildReport(common));
+  assert.deepEqual(rounds.screen[0], { n: 1, before: 2, after: 2,
+    handed: [{ subject: 'item-1', owner: 'agent' }, { subject: 'item-2', owner: 'agent' }],
+    held: [], fixed: ['item-1'], added: ['item-3'], strong: [] });
+  assert.doesNotMatch(readFileSync(join(root, runDir, 'loop-calls.jsonl'), 'utf8'), /private-before|private-after|still-visible/);
+});
 
 test('writes private telemetry only when git ignores its destination and links it from the run-record', (t) => {
   const root = project(t, { ignored: false });
