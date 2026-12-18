@@ -47,6 +47,9 @@ function normalizeSpan(span) {
     cacheReadTokens: metric('gen_ai.usage.cache_read.input_tokens'),
     cacheWriteTokens: metric('gen_ai.usage.cache_creation.input_tokens'),
     reasoningTokens: metric('gen_ai.usage.reasoning.output_tokens') ?? metric('gen_ai.usage.reasoning_tokens'),
+    context: metric('harness.context.tokens'),
+    fixed: metric('harness.context.fixed_tokens'),
+    limit: metric('harness.context.limit'),
     totalNanoAiu: null,
     reportedDurationMs: null,
   };

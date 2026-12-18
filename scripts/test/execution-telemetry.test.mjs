@@ -9,7 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, startRun } from '../lib/execution-telemetry.mjs';
 import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
-import { readBaseline } from '../lib/telemetry-dashboard.mjs';
+import { publishDashboard, readBaseline } from '../lib/telemetry-dashboard.mjs';
+import { runProfile, screenMetrics } from '../lib/telemetry-task-log.mjs';
 
 const rootHarness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -27,6 +28,8 @@ function project(t, { ignored = true } = {}) {
 
 const recordPath = 'private/harness-runs/US-001.json';
 const runId = 'run-001';
+const runDir = `private/.harness/run/${runId}`;
+const statePath = `${runDir}/state.json`;
 const at = (minute, second = 0) => `2026-01-01T00:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}.000Z`;
 const call = (start, attrs) => ({
   name: 'chat',
@@ -48,32 +51,26 @@ function finishedRun(root) {
 test('writes private telemetry only when git ignores its destination and links it from the run-record', (t) => {
   const root = project(t, { ignored: false });
   assert.throws(() => startRun({ root, recordPath, runId, at: at(0) }), /not ignored by git/);
-  assert.equal(existsSync(join(root, 'private/harness-telemetry')), false);
+  assert.equal(existsSync(join(root, 'private/.harness')), false);
 
   writeFileSync(join(root, '.gitignore'), 'private/\n');
   const result = startRun({ root, recordPath, runId, at: at(0) });
-  assert.equal(result.file, 'private/harness-telemetry/US-001/run-001.json');
-  assert.equal(statSync(join(root, 'private/harness-telemetry')).mode & 0o777, 0o700);
-  assert.equal(statSync(join(root, 'private/harness-telemetry/US-001')).mode & 0o777, 0o700);
+  assert.equal(result.file, statePath);
+  assert.equal(statSync(join(root, 'private/.harness')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, runDir)).mode & 0o777, 0o700);
   const record = JSON.parse(readFileSync(join(root, recordPath), 'utf8'));
   assert.deepEqual(record.executionTelemetry.runs[0], {
-    runId, file: result.file, status: 'running', usageStatus: 'unavailable', startedAt: at(0), endedAt: null,
+    runId, file: result.file, status: 'running', startedAt: at(0), endedAt: null,
   });
 
-  test('reads legacy userStory telemetry through the migrated change identity', (t) => {
-    const root = project(t);
-    const common = { root, recordPath, runId };
-    const { file } = startRun(common);
-    const path = join(root, file);
-    const { change: identity, ...telemetry } = JSON.parse(readFileSync(path, 'utf8'));
-    writeFileSync(path, JSON.stringify({
-      ...telemetry, userStory: { us: identity.change, repo: identity.repo, contractVersion: identity.contractVersion },
-    }));
-    assert.equal(buildReport(common).change, 'US-001');
-  });
   const telemetry = JSON.parse(readFileSync(join(root, result.file), 'utf8'));
-  assert.equal(telemetry.usage.status, 'unavailable');
-  assert.equal(telemetry.usage.calls.length, 0);
+  assert.equal(telemetry.run, runId);
+  assert.equal(telemetry.schemaVersion, undefined);
+  assert.equal(telemetry.change, undefined);
+  const metadata = JSON.parse(readFileSync(join(root, runDir, 'open-spec.json'), 'utf8'));
+  assert.deepEqual(metadata.identity, { change: 'US-001', repo: 'backend', contractVersion: '1.0.0' });
+  writeFileSync(join(root, recordPath), JSON.stringify({ ...record, contractVersion: '2.0.0' }));
+  assert.throws(() => buildReport({ root, recordPath, runId }), /identity does not match/);
 });
 
 test('requires a closed run and associates imported usage only with unique active stage, gate and agent', (t) => {
@@ -157,8 +154,8 @@ test('rejects private or prompt-like notes and never logs full prompts', (t) => 
     assert.throws(() => recordEvent({ ...base, note }), /must be omitted or redacted/);
   }
   recordEvent({ ...base, note: 'Selected approved contract version' });
-  const telemetry = JSON.parse(readFileSync(join(root, 'private/harness-telemetry/US-001/run-001.json'), 'utf8'));
-  assert.equal(telemetry.events.at(-1).note, 'Selected approved contract version');
+  const telemetry = JSON.parse(readFileSync(join(root, statePath), 'utf8'));
+  assert.equal(telemetry.driver.log.at(-1).note, 'Selected approved contract version');
   assert.equal(JSON.stringify(telemetry).includes('full prompt'), false);
 });
 
@@ -203,7 +200,7 @@ test('imports normalized platform usage only from one session and a closed run w
   assert.equal(report.usage.totals.reasoningTokens, 0);
   assert.equal(report.usage.totals.reportedDurationMs, 750);
   assert.equal(report.usage.costEstimate.status, 'unavailable');
-  const telemetryText = readFileSync(join(root, 'private/harness-telemetry/US-001/run-001.json'), 'utf8');
+  const telemetryText = readFileSync(join(root, runDir, 'usage.json'), 'utf8');
   assert.equal(telemetryText.includes('session-private-1'), false);
   assert.equal(telemetryText.includes('event-private-1'), false);
 });
@@ -229,18 +226,15 @@ test('CLI reports closed runs with no imported usage as unavailable in JSON and 
   const report = run(['report', '--record', recordPath, '--run', runId, '--format', 'json']);
   assert.equal(report.status, 0, report.stderr);
   const json = JSON.parse(report.stdout);
-  assert.equal(json.usage.status, 'unavailable');
-  assert.equal(json.usage.costEstimate.status, 'unavailable');
-  assert.equal(json.usage.importedCallCount, 0);
-  assert.equal(json.usage.reportedCallCount, null);
-  chmodSync(join(root, 'private/harness-telemetry'), 0o755);
-  chmodSync(join(root, 'private/harness-telemetry/US-001'), 0o755);
+  assert.equal(json.schema, 1);
+  assert.deepEqual(json.tokens, { available: false, source: null, dropAt: null });
+  chmodSync(join(root, 'private/.harness'), 0o755);
+  chmodSync(join(root, runDir), 0o755);
   const markdown = run(['report', '--record', recordPath, '--run', runId, '--format', 'markdown']);
   assert.equal(markdown.status, 0, markdown.stderr);
-  assert.equal(statSync(join(root, 'private/harness-telemetry')).mode & 0o777, 0o700);
-  assert.equal(statSync(join(root, 'private/harness-telemetry/US-001')).mode & 0o777, 0o700);
-  assert.match(markdown.stdout, /Platform-reported model calls: unavailable/);
-  assert.match(markdown.stdout, /Cost: unavailable/);
+  assert.equal(statSync(join(root, 'private/.harness')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, runDir)).mode & 0o777, 0o700);
+  assert.match(markdown.stdout, /Tokens/i);
 });
 
 test('CLI help documents conditional event requirements and rejects missing end outcomes', (t) => {
@@ -275,6 +269,50 @@ test('keeps overlapping agent intervals unassigned and does not report zero call
   ]);
 });
 
+test('publishes all ten measured metrics and attributes retries only to their task', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  const event = (kind, timestamp, fields = {}) => recordEvent({ ...common, kind, at: timestamp, stage: 'build', ...fields });
+  const agent = { agent: 'backend' };
+  startRun({ ...common, at: at(0) });
+  event('agent-start', at(1), { ...agent, activity: 'first', task: 'orders:implement', attempt: 1,
+    'brief-chars': 10, 'packet-chars': 20, 'task-chars': 30 });
+  event('agent-end', at(2), { ...agent, activity: 'first', outcome: 'FAIL' });
+  event('agent-start', at(3), { ...agent, activity: 'retry', task: 'orders:implement', attempt: 2,
+    'brief-chars': 10, 'packet-chars': 25, 'task-chars': 35 });
+  event('pipeline-start', at(3, 10), { activity: 'verification' });
+  event('person-start', at(3, 20), { activity: 'review' });
+  event('person-end', at(3, 30), { activity: 'review' });
+  event('pipeline-end', at(3, 40), { activity: 'verification' });
+  event('agent-end', at(4), { ...agent, activity: 'retry', outcome: 'complete' });
+  event('run-end', at(5), { outcome: 'PASS' });
+  const usage = join(root, 'usage.json');
+  writeFileSync(usage, JSON.stringify([
+    call(at(1, 30), { 'gen_ai.usage.input_tokens': 100, 'gen_ai.usage.output_tokens': 10,
+      'harness.context.tokens': 150, 'harness.context.fixed_tokens': 15 }),
+    call(at(3, 30), { 'gen_ai.usage.input_tokens': 130, 'gen_ai.usage.output_tokens': 20,
+      'harness.context.tokens': 200, 'harness.context.fixed_tokens': 20 }),
+  ]));
+  importCopilotOtel({ ...common, file: usage });
+  const report = buildReport(common);
+  const metrics = { wallMs: 300000, tokens: 260, retries: 1, chars: 130, waitMs: 10000, retryMs: 60000,
+    errors: 1, peak: 200, retryTokens: 150, fixed: 35 };
+  assert.deepEqual(runProfile(report), { metrics, times: {
+    'Decision wait': 10000, 'Dependency wait': 0, Tools: 0, QA: 20000, 'Agent window': 90000, Driver: 0, Unattributed: 180000,
+  } });
+  assert.deepEqual(screenMetrics(report), [{ screen: 'orders', metrics: { ...metrics, wallMs: 180000, waitMs: 0 } }]);
+  const files = publishDashboard(root, report);
+  assert.deepEqual(readBaseline(join(root, files['metrics.zip'])).metrics, metrics);
+  const card = JSON.parse(readFileSync(join(root, files['card.json']), 'utf8'));
+  assert.deepEqual(card, { run: runId, start: at(0), status: 'PASS', wallMs: 300000, tokens: 260, metrics,
+    closed: true, signals: [
+      { label: 'agent \u00b7 backend', errors: 1, retries: 1, ms: 120000, samples: 2 },
+      { label: 'pipeline \u00b7 verification', errors: 0, retries: 0, ms: 30000, samples: 1 },
+    ] });
+  const log = JSON.parse(readFileSync(join(root, files['resume-task-log.json']), 'utf8'));
+  assert.deepEqual(log.agents[0].tasks.map(({ taskId, attempt }) => [taskId, attempt]), [['orders:implement', 1], ['orders:implement', 2]]);
+});
+
 test('publishes private task logs, offline history and a numeric-only baseline without imported advisories', (t) => {
   const root = project(t);
   const record = { change: 'sample-change', repo: 'backend', contractVersion: '1.0.0' };
@@ -301,31 +339,33 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   const compare = (...args) => run('compare', '--record', recordPath, '--run', 'later', '--format', 'json', ...args);
   const comparison = compare('--against', runId);
   assert.equal(comparison.lostPass, true);
-  assert.deepEqual(comparison.rows.filter((row) => row.regressed).map((row) => row.key), ['wallMs', 'retries', 'errors']);
+  assert.deepEqual(comparison.rows.filter((row) => row.regressed).map((row) => row.key), ['wallMs', 'errors']);
   assert.equal(compare('--against', 'legacy-outcome').compatible, false);
   assert.equal(comparison.rows.some((row) => row.key === 'inputTokens'), false);
 
   const log = run('task-log', '--record', recordPath, '--run', 'later');
-  assert.match(readFileSync(join(root, log['task-log.md']), 'utf8'), /## Timeline/);
-  const taskLog = JSON.parse(readFileSync(join(root, log['task-log.json']), 'utf8'));
+  assert.match(readFileSync(join(root, log['resume-task-log.md']), 'utf8'), /## Timeline/);
+  const taskLog = JSON.parse(readFileSync(join(root, log['resume-task-log.json']), 'utf8'));
   assert.equal(taskLog.schema, 1);
   assert.equal(taskLog.run, 'later');
   assert.equal(taskLog.change, undefined);
   const history = run('history');
   const html = readFileSync(join(root, history['index.html']), 'utf8');
   assert.match(html, /50\.0% \(1\/2\)/);
-  assert.match(html, /Median wall time: 300000 ms/);
-  assert.match(html, /sample-change\/later\/index\.html/);
-  assert.match(html, /Lost recorded PASS.*Recorded corrections.*Recorded error events/);
-  const prefix = join(root, 'private/harness-telemetry/sample-change');
-  assert.match(readFileSync(join(prefix, 'later/index.html'), 'utf8'), /&lt;script&gt;/);
-  assert.equal(readFileSync(join(prefix, 'later/events.csv'), 'utf8'), [
+  assert.match(html, /Median wall time: 330000 ms/);
+  assert.match(html, /\d{4}-\d\d-\d\d\/\d\d-\d\d-\d\d-[a-f0-9]{12}\/index\.html/);
+  assert.match(html, /Lost recorded PASS.*Recorded error events/);
+  const dashboard = run('dashboard', '--record', recordPath, '--run', 'later');
+  assert.match(dashboard['index.html'], /^private\/\.harness\/runs\//);
+  assert.equal(JSON.parse(readFileSync(join(root, dashboard['card.json']), 'utf8')).run, 'later');
+  assert.doesNotMatch(readFileSync(join(root, dashboard['index.html']), 'utf8'), /<script>/);
+  assert.equal(readFileSync(join(root, dashboard['timeline.csv']), 'utf8'), [
     'time,kind,name,ms,status',
     `"${at(9)}","person","build","","ok"`,
     `"${at(8)}","check","unit","","error"`,
     `"${at(7)}","driver","build","","ok"`,
   ].join('\r\n'));
-  const zip = join(prefix, `${runId}/metrics.zip`);
+  const zip = join(root, runDir, 'metrics.zip');
   const baseline = readBaseline(zip);
   assert.equal(baseline.metrics.tokens, undefined);
   assert.equal(baseline.metrics.wallMs, 300000);
@@ -334,13 +374,13 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   assert.equal(imported.importedBaseline, true);
   assert.equal(imported.lostPass, false);
   assert.equal(imported.rows.some((row) => row.regressed), false);
-  for (const name of ['metrics.zip', 'index.html', 'events.csv', 'task-log.json', 'task-log.md']) {
-    assert.equal(statSync(join(prefix, 'later', name)).mode & 0o777, 0o600);
+  for (const path of Object.values(dashboard)) {
+    assert.equal(statSync(join(root, path)).mode & 0o777, 0o600);
   }
-  assert.equal(statSync(join(prefix, 'later')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, 'private/.harness/run/later')).mode & 0o777, 0o700);
   const valid = readFileSync(zip);
   valid[valid.length - 1] ^= 1;
-  const invalid = join(prefix, 'invalid.zip');
+  const invalid = join(root, 'private/invalid.zip');
   writeFileSync(invalid, valid);
   assert.throws(() => readBaseline(invalid), /Invalid summary/);
 });
@@ -352,10 +392,9 @@ test('rejects tracked run records and symlinked dashboard output', (t) => {
   assert.throws(() => startRun(common), /not ignored by git/);
   execFileSync('git', ['-C', root, 'rm', '-q', '--cached', '-f', '--', recordPath]);
   const { file } = startRun(common);
-  const target = join(root, file.slice(0, -5));
-  mkdirSync(target);
+  const target = dirname(join(root, file));
   const outside = join(root, 'outside.html');
-  symlinkSync(outside, join(target, 'index.html'));
+  symlinkSync(outside, join(target, 'metrics.zip'));
   const result = spawnSync(process.execPath, [join(rootHarness, 'scripts/execution-telemetry.mjs'),
     'dashboard', '--record', recordPath, '--run', runId], { cwd: root, encoding: 'utf8' });
   assert.equal(result.status, 1);
@@ -380,6 +419,8 @@ test('observes gate runner failures without changing its result or persisting ar
   const sink = join(root, activityFile);
   assert.equal(statSync(sink).mode & 0o777, 0o600);
   assert.doesNotMatch(readFileSync(sink, 'utf8'), /do-not-log-this/);
+  const { 'activity.jsonl': archived } = publishDashboard(root, buildReport(common));
+  assert.equal(readFileSync(join(root, archived), 'utf8'), readFileSync(sink, 'utf8'));
 });
 
 test('imports only in-window Devin request metrics, deduplicated without retaining identifiers or prompt text', {

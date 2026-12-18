@@ -18,6 +18,8 @@ function harnessVersion() {
 const pairing = {
   'agent-start': 'agent-end', 'gate-start': 'gate-end',
   'stage-start': 'stage-end', 'observed-start': 'observed-end',
+  'person-start': 'person-end', 'dependency-start': 'dependency-end',
+  'tool-start': 'tool-end', 'pipeline-start': 'pipeline-end',
 };
 const pairKey = (kind, event) => `${kind}:${event.observationId ?? event.activity}`;
 
@@ -35,14 +37,18 @@ function activities(events, partial) {
     const [category, name] = kind === 'agent-start' ? ['agent', event.agent]
       : kind.startsWith('gate') ? ['check', event.gate]
         : kind === 'observed-start' ? [event.actor, event.activity]
-          : ['decision', 'human-intervention'].includes(kind) ? ['person', event.stage]
-            : ['driver', event.stage ?? kind];
+          : kind === 'person-start' || ['decision', 'human-intervention'].includes(kind) ? ['person', event.stage]
+            : /^(dependency|tool|pipeline)-start$/.test(kind) ? [kind.slice(0, -6), event.activity]
+              : ['driver', event.stage ?? kind];
     const outcome = status === 'error' || status === 'interrupted' ? 'FAIL'
-      : status === 'waiting' ? 'not returned' : end?.outcome ?? status;
+      : status === 'waiting' ? 'not returned' : status === 'returned' ? 'returned' : end?.outcome ?? status;
     return [{ kind: category, name, at, ms, status, outcome, observed: kind === 'observed-start',
-      what: kind === 'correction' ? `Correction cycle ${event.cycle}: ${name}` : name }];
+      taskId: event.taskId, attempt: event.attempt, input: event.input,
+      what: event.taskId ? `${event.taskId} attempt ${event.attempt}` : kind === 'correction' ? `Correction cycle ${event.cycle}: ${name}` : name }];
   });
 }
+
+export const timelineRows = (report) => activities(report.events, !report.endedAt);
 
 function tokensFor(usage) {
   if (!usage.reportedCallCount) return { available: false, source: null, dropAt: null };
@@ -83,7 +89,7 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
     return {
       t, kind: row.kind, who: row.kind === 'agent' ? row.name : row.kind,
       ...(row.kind === 'agent' ? { whoId: row.name, role: row.name } : { step: row.name }),
-      what: row.what, ms: row.ms, outcome: row.outcome,
+      what: row.what, taskId: row.taskId, attempt: row.attempt, ms: row.ms, outcome: row.outcome, input: row.input,
       ...(row.kind === 'agent' ? { modelSource: null, timeSource: 'recorded activity' } : {}),
       at: row.at, offsetMs: t - start,
     };
@@ -91,24 +97,36 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
   const agentRows = timeline.filter((row) => row.kind === 'agent');
   const agents = [...new Set(agentRows.map((row) => row.role))].map((role) => {
     const mine = agentRows.filter((row) => row.role === role);
+    const inputs = mine.filter((row) => row.input);
+    const tasks = mine.filter((row) => row.taskId).map((row) => ({
+      taskId: row.taskId, attempt: row.attempt, file: null, ms: row.ms, fix: row.attempt > 1,
+    }));
     return {
       role, display: role, ms: mine.every((row) => row.ms != null) ? mine.reduce((sum, row) => sum + row.ms, 0) : null,
-      dispatches: null, tasks: [], files: { source: 'unavailable', locks: [], written: null },
-      input: { max: null, total: null, perDispatch: [] }, gates: [],
+      dispatches: tasks.length === mine.length ? tasks.length : null, tasks, files: { source: 'unavailable', locks: [], written: null },
+      input: {
+        max: inputs.length === mine.length ? Math.max(...inputs.map((row) => row.input.total)) : null,
+        total: inputs.length === mine.length ? inputs.reduce((sum, row) => sum + row.input.total, 0) : null,
+        perDispatch: inputs.map(({ taskId, attempt, input }) => ({ taskId, attempt, ...input })),
+      }, gates: [],
     };
   });
   return {
     schema: 1, run: report.runId, generatedAt, partial,
-    flow: { tasks: [], pending: null },
+    flow: { tasks: (report.tasks ?? []).map(({ step, status }) => ({ step, status })), pending: null },
     header: {
       request: null, playbook: null, result: partial ? 'open' : report.outcome,
-      start: report.startedAt, end, wallMs, calls: null, callsSource: null, dispatches: null, dispatchActions: null,
+      start: report.startedAt, end, wallMs, calls: null, callsSource: null,
+      dispatches: agentRows.length && agentRows.every((row) => row.taskId) ? agentRows.length : null, dispatchActions: null,
       tool: sources[report.usage.source] ?? null, harness: harnessVersion(), node: process.version, os: `${platform()} ${release()}`,
     },
-    inventory: { skills: [], components: null, duplicateChars: null, missing: null },
+    inventory: { skills: [], components: null, duplicateChars: null,
+      missing: agentRows.length ? agentRows.filter((row) => !row.input).length : null },
     timeline, agents, fixCycles: [], rounds: {},
     time: {
-      wallMs, agentsMs: elapsed(agentRows), scriptsMs: null, personMs: null, otherMs: null, pipelineMs: null,
+      wallMs, agentsMs: elapsed(agentRows), scriptsMs: null,
+      personMs: elapsed(timeline.filter((row) => row.kind === 'person' && row.ms != null)),
+      otherMs: null, pipelineMs: elapsed(timeline.filter((row) => row.kind === 'pipeline')),
       longest: timeline.filter((row) => row.ms != null).sort((a, b) => b.ms - a.ms).slice(0, 5)
         .map(({ who, whoId, what, ms, offsetMs }) => ({ who: whoId ?? who, what, ms, offsetMs })),
     },
@@ -126,15 +144,77 @@ export function eventCsv(report) {
   return ['time,kind,name,ms,status', ...rows.map(({ at, kind, name, ms, status }) => [at, kind, name, ms, status].map(quote).join(','))].join('\r\n');
 }
 
-export function sharedMetrics(report) {
+export function profile(rows, calls, start, wallMs, tokens) {
+  const agents = rows.filter((row) => row.kind === 'agent' && !row.observed);
+  const retries = agents.filter((row) => row.attempt > 1);
+  const retryCalls = calls.filter((row) => row.attempt > 1);
+  const timed = Number.isFinite(start) && Number.isFinite(wallMs) && wallMs >= 0;
+  const buckets = ['Decision wait', 'Dependency wait', 'Tools', 'QA', 'Agent window', 'Driver', 'Unattributed'];
+  const times = buckets.map(() => 0);
+  const active = buckets.map(() => 0);
+  const points = [];
+  if (timed) for (const row of rows) {
+    const slot = row.kind === 'pipeline' ? 3 : ['person', 'dependency', 'tool', 'check', 'agent', 'driver'].indexOf(row.kind);
+    const at = Date.parse(row.at) - start;
+    if (slot < 0 || !Number.isFinite(at) || !(row.ms > 0) || at >= wallMs || at + row.ms <= 0) continue;
+    const retry = row.kind === 'agent' && row.attempt > 1 ? 1 : 0;
+    points.push([Math.max(0, at), slot, 1, retry], [Math.min(wallMs, at + row.ms), slot, -1, -retry]);
+  }
+  let cursor = 0, activeRetries = 0, retryMs = 0;
+  for (const [at, slot, change, retry] of points.sort((a, b) => a[0] - b[0])) {
+    const owner = active.findIndex((count) => count > 0);
+    times[owner < 0 ? 6 : owner] += at - cursor;
+    if (activeRetries) retryMs += at - cursor;
+    cursor = at;
+    active[slot] += change;
+    activeRetries += retry;
+  }
+  if (timed) times[6] += wallMs - cursor;
+  const tokenTotal = (rows) => rows.length && rows.every((row) => row.input != null && row.output != null)
+    ? rows.reduce((sum, row) => sum + row.input + row.output, 0) : null;
+  const coverage = agents.every((row) => row.attempt != null);
+  const pendingWait = rows.some((row) => row.kind === 'person' && row.ms == null && ['running', 'interrupted'].includes(row.status));
+  const unattributedCalls = calls.some((row) => row.attempt == null);
+  const metrics = {
+    wallMs, tokens,
+    retries: coverage ? retries.length : null,
+    chars: agents.length && agents.every((row) => row.input) ? agents.reduce((sum, row) => sum + row.input.total, 0) : null,
+    waitMs: timed && !pendingWait ? times[0] : null,
+    retryMs: timed && coverage && retries.every((row) => row.ms != null) ? retryMs : null,
+    errors: rows.filter((row) => ['error', 'interrupted'].includes(row.status)).length,
+    peak: calls.reduce((peak, row) => row.context == null ? peak : Math.max(peak ?? 0, row.context), null),
+    retryTokens: unattributedCalls ? null : tokenTotal(retryCalls),
+    fixed: calls.length && calls.every((row) => row.fixed != null && row.input != null && row.fixed <= row.input)
+      ? calls.reduce((sum, row) => sum + row.fixed, 0) : null,
+  };
+  return { metrics, times: timed ? Object.fromEntries(buckets.map((name, index) => [name, times[index]])) : {} };
+}
+
+export function runProfile(report) {
   const partial = !report.endedAt;
   const end = report.endedAt ?? report.events.at(-1)?.at ?? report.startedAt;
+  const start = Date.parse(report.startedAt);
   const { inputTokens, outputTokens } = report.usage.totals;
-  return {
-    wallMs: Date.parse(end) - Date.parse(report.startedAt),
-    tokens: inputTokens != null && outputTokens != null ? inputTokens + outputTokens : null,
-    errors: activities(report.events, partial).filter((row) => ['error', 'interrupted'].includes(row.status)).length,
-  };
+  return profile(activities(report.events, partial), report.usage.metering ?? [], start, Date.parse(end) - start,
+    inputTokens != null && outputTokens != null ? inputTokens + outputTokens : null);
+}
+
+export const sharedMetrics = (report) => runProfile(report).metrics;
+
+export function screenMetrics(report) {
+  const screenOf = (taskId) => taskId?.split(':')[0];
+  const rows = activities(report.events, !report.endedAt).filter((row) => row.taskId);
+  const calls = report.usage.metering ?? [];
+  return [...new Set(rows.map((row) => screenOf(row.taskId)))].map((screen) => {
+    const activity = rows.filter((row) => screenOf(row.taskId) === screen);
+    const usage = calls.filter((row) => screenOf(row.taskId) === screen);
+    const start = Math.min(...activity.map((row) => Date.parse(row.at)));
+    const wallMs = activity.every((row) => row.ms != null)
+      ? Math.max(...activity.map((row) => Date.parse(row.at) + row.ms)) - start : null;
+    const tokens = usage.length && usage.every((row) => row.input != null && row.output != null)
+      ? usage.reduce((sum, row) => sum + row.input + row.output, 0) : null;
+    return { screen, metrics: profile(activity, usage, start, wallMs, tokens).metrics };
+  });
 }
 
 function duration(ms) {

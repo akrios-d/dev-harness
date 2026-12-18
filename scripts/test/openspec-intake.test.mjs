@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runIdentity, loadChange, parseSpecDoc, renderReport, verifyArchive, verifyBaseline } from '../lib/openspec.mjs';
+import { loadChange, parseSpecDoc, renderReport, verifyArchive, verifyBaseline } from '../lib/openspec.mjs';
 import { buildContext } from '../lib/intake.mjs';
 import { convertLegacyToOpenspec } from '../lib/openspec-legacy.mjs';
 import { readiness } from '../lib/driver.mjs';
@@ -254,11 +254,6 @@ test('standard docs, templates, briefs and examples use OpenSpec terms, not US i
   } };
   for (const d of ['core', 'examples', 'stacks', 'adapters', 'docs']) walk(join(base, d));
   assert.deepEqual(bad.filter((f) => !/migrate|legacy/i.test(f)), []);
-});
-
-test('run identity is change-centric and still reads legacy userStory telemetry', () => {
-  assert.deepEqual(runIdentity({ change: { change: 'c1', repo: 'r', contractVersion: '1' } }), { change: 'c1', repo: 'r', contractVersion: '1' });
-  assert.equal(runIdentity({ userStory: { us: 'US-1', repo: 'r', contractVersion: '1' } }).change, 'US-1');
 });
 
 // Real OpenSpec CLI, version pinned. Fails in CI when the CLI cannot be fetched; skipped explicitly elsewhere (offline).

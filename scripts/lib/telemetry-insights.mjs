@@ -1,109 +1,91 @@
-import { sharedMetrics } from './telemetry-task-log.mjs';
+import { createHash } from 'node:crypto';
+import { sharedMetrics, timelineRows } from './telemetry-task-log.mjs';
 import { SUMMARY_KEYS } from './telemetry-zip.mjs';
 
 export const METRIC_LABELS = {
-  wallMs: 'Wall time (ms)', retries: 'Recorded corrections', errors: 'Recorded error events',
-  reportedCallCount: 'Reported model calls', inputTokens: 'Input tokens', outputTokens: 'Output tokens',
-  cacheReadTokens: 'Cache read tokens', cacheWriteTokens: 'Cache write tokens', reasoningTokens: 'Reasoning tokens',
-  totalNanoAiu: 'Nano AIU', reportedDurationMs: 'Reported model call time (ms)',
+  wallMs: 'Wall time (ms)', tokens: 'Model tokens', retries: 'Retried agent dispatches', chars: 'Dispatch characters',
+  waitMs: 'Decision wait (ms)', retryMs: 'Retry windows (ms)', errors: 'Recorded error events',
+  peak: 'Peak context tokens', retryTokens: 'Attributed retry tokens', fixed: 'Harness input tokens',
 };
 
-const usageMetrics = new Set(Object.keys(METRIC_LABELS).slice(3));
-const errorStatuses = new Set(['fail', 'failed', 'no-go', 'blocked', 'error', 'interrupted']);
-
-function eventError(event) {
-  return [event.status, event.outcome].some((value) => errorStatuses.has(value?.toLowerCase()));
-}
-
-function isError(event) {
-  return event.kind !== 'run-end' && eventError(event);
-}
-
-export function runMetrics(report) {
-  return {
-    wallMs: report.durationMs,
-    retries: report.endedAt ? report.counts.correction : null,
-    errors: report.endedAt ? report.events.filter(isError).length : null,
-    reportedCallCount: report.usage.reportedCallCount,
-    ...report.usage.totals,
-  };
-}
-
-function cohort(report) {
-  if (!report.benchmark) return null;
-  return JSON.stringify([report.repo, report.change, report.contractVersion, report.benchmark]);
+export function cohort(report) {
+  if (!report.benchmark) return undefined;
+  return createHash('sha256').update(JSON.stringify([report.repo, report.change, report.contractVersion, report.benchmark])).digest('hex').slice(0, 16);
 }
 
 export function compareReports(before, after, baseline = null) {
-  const compatible = !baseline && !!before?.endedAt && !!after.endedAt && !!cohort(before) && cohort(before) === cohort(after);
-  const sameUsageSource = !baseline && !!before?.usage.source && before.usage.source === after.usage.source;
-  const a = baseline?.metrics ?? runMetrics(before);
-  const b = baseline ? sharedMetrics(after) : runMetrics(after);
-  const labels = baseline ? SUMMARY_KEYS.map((key) => [key, ({
-    tokens: 'Model tokens', retries: 'Retried agent dispatches', chars: 'Dispatch characters', waitMs: 'Decision wait (ms)',
-    retryMs: 'Retry windows (ms)', peak: 'Peak context tokens', retryTokens: 'Attributed retry tokens', fixed: 'Harness input tokens',
-  })[key] ?? METRIC_LABELS[key]]) : Object.entries(METRIC_LABELS);
+  return compareCards(baseline ?? runCard(before), runCard(after), { importedBaseline: !!baseline });
+}
+
+export function compareCards(before, after, { importedBaseline = false } = {}) {
+  const compatible = !importedBaseline && !!before.cohort && before.cohort === after.cohort && before.closed && after.closed;
+  const a = before.metrics;
+  const b = after.metrics;
+  const labels = SUMMARY_KEYS.map((key) => [key, METRIC_LABELS[key]]);
   const rows = labels.flatMap(([key, label]) => {
     if (!Number.isFinite(a[key]) || !Number.isFinite(b[key])) return [];
     const delta = b[key] - a[key];
     const percent = a[key] ? 100 * (delta / a[key]) : null;
-    const regressed = compatible && (!usageMetrics.has(key) || sameUsageSource) && delta > 0
+    const regressed = compatible && delta > 0
       && (key === 'retries' || key === 'errors' || b[key] >= 1.2 * a[key]);
     return [{ key, label, before: a[key], after: b[key], delta, percent: Number.isFinite(percent) ? percent : null, regressed }];
   });
   return {
-    compatible, importedBaseline: !!baseline, sameUsageSource,
-    lostPass: compatible && before.outcome === 'PASS' && !!after.outcome && after.outcome !== 'PASS',
+    compatible, importedBaseline,
+    lostPass: compatible && before.status === 'PASS' && !!after.status && after.status !== 'PASS',
     rows,
   };
 }
 
 function signals(report) {
   const byLabel = new Map();
-  for (const event of report.events) {
-    const label = ({
-      'stage-end': `Stage: ${event.stage}`, 'agent-end': `Agent: ${event.agent}`,
-      gate: `Gate: ${event.gate}`, 'gate-end': `Gate: ${event.gate}`,
-      correction: `Stage: ${event.stage}`, 'observed-end': `${event.actor}: ${event.activity}`,
-    })[event.kind];
-    if (!label) continue;
-    const row = byLabel.get(label) ?? { label, errors: 0, retries: 0, durationMs: null };
-    if (isError(event)) row.errors += 1;
-    if (event.kind === 'correction') row.retries += 1;
-    if (event.durationMs != null) row.durationMs = (row.durationMs ?? 0) + event.durationMs;
+  for (const event of timelineRows(report)) {
+    if (!['agent', 'check', 'pipeline', 'driver'].includes(event.kind)) continue;
+    const label = `${event.kind} \u00b7 ${event.name}`;
+    const row = byLabel.get(label) ?? { label, errors: 0, retries: 0, ms: 0, samples: 0 };
+    if (event.status === 'error') row.errors += 1;
+    if (event.kind === 'agent' && event.attempt > 1) row.retries += 1;
+    if (event.ms != null) { row.ms += event.ms; row.samples += 1; }
     byLabel.set(label, row);
   }
-  return byLabel.values();
+  return [...byLabel.values()];
 }
 
-export function buildHistory(reports) {
-  const sorted = [...reports].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.file.localeCompare(b.file));
-  const closed = sorted.filter((report) => report.endedAt);
-  const scored = closed.filter((report) => report.outcome);
-  const passed = scored.filter((report) => report.outcome === 'PASS').length;
-  const times = closed.map((report) => report.durationMs).filter(Number.isFinite).sort((a, b) => a - b);
+export function runCard(report, metrics = sharedMetrics(report)) {
+  return {
+    run: report.runId, start: report.startedAt, status: report.endedAt ? report.outcome : 'open', wallMs: metrics.wallMs,
+    tokens: metrics.tokens, metrics, cohort: cohort(report), closed: !!report.endedAt, signals: signals(report),
+  };
+}
+
+export function buildHistory(cards) {
+  const sorted = [...cards].sort((a, b) => a.start.localeCompare(b.start) || a.path.localeCompare(b.path));
+  const closed = sorted.filter((card) => card.closed);
+  const scored = closed.filter((card) => ['PASS', 'PARTIAL', 'FAIL', 'BLOCKED'].includes(card.status));
+  const passed = scored.filter((card) => card.status === 'PASS').length;
+  const times = scored.map((card) => card.wallMs).filter(Number.isFinite).sort((a, b) => a - b);
   const mid = Math.floor(times.length / 2);
   const rankings = new Map();
-  for (const report of closed) {
-    for (const { label, errors, retries, durationMs } of signals(report)) {
+  for (const card of sorted) {
+    for (const { label, errors, retries, ms, samples } of card.signals) {
       const row = rankings.get(label) ?? { label, errorRuns: 0, errors: 0, retries: 0, durationMs: null, timedRuns: 0 };
       row.errorRuns += Number(errors > 0);
       row.errors += errors;
       row.retries += retries;
-      if (durationMs != null) {
-        row.durationMs = (row.durationMs ?? 0) + durationMs;
+      if (samples) {
+        row.durationMs = (row.durationMs ?? 0) + ms;
         row.timedRuns += 1;
       }
       rankings.set(label, row);
     }
   }
   const prior = new Map();
-  const runs = sorted.map((report) => {
-    const key = cohort(report);
-    const previous = report.endedAt && key ? prior.get(key) : null;
-    const comparison = previous ? compareReports(previous, report) : null;
-    if (report.endedAt && key) prior.set(key, report);
-    return { report, previous: previous ?? null, comparison };
+  const runs = sorted.map((card) => {
+    const key = card.cohort;
+    const previous = card.closed && key ? prior.get(key) : null;
+    const comparison = previous ? compareCards(previous, card) : null;
+    if (card.closed && key) prior.set(key, card);
+    return { card, comparison };
   }).reverse();
   return {
     runs, closed: closed.length, scored: scored.length, passed,

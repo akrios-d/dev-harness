@@ -3,10 +3,11 @@ import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, renderReport, startRun,
+  buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, startRun,
 } from './lib/execution-telemetry.mjs';
 import { publishDashboard, publishHistory, readBaseline, renderComparison, writeTaskLog } from './lib/telemetry-dashboard.mjs';
 import { compareReports } from './lib/telemetry-insights.mjs';
+import { buildTaskLog, renderTaskLog } from './lib/telemetry-task-log.mjs';
 
 const USAGE = `Usage:
   node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id> [--benchmark <id>]
@@ -23,13 +24,16 @@ const USAGE = `Usage:
 Run-record: requires an OpenSpec change id (or legacy us) and repo=backend|frontend|contracts.
 Required event fields: stage-start/end need --stage and --activity; stage-end, agent-end and gate-end need --outcome; agent-start/end also need --agent and --activity; gate-start/end need --gate and --activity; gate/gate-end need --status; correction needs --cycle.
 Events: run-end, stage-start/end, agent-start/end, gate-start/end, decision, gate, correction, human-intervention.
+Also supports paired person-start/end, dependency-start/end, tool-start/end and pipeline-start/end.
+Agent-start accepts --task <screen:step> --attempt <n> [--brief-chars <n> --packet-chars <n> --task-chars <n>].
 Run-end optionally records --outcome PASS|PARTIAL|FAIL|BLOCKED for advisory history, not approval.
-All telemetry is written under private/harness-telemetry/ and linked from the run-record.`;
+Runs are stored under private/.harness/run/ and linked from the run-record.`;
 
 const VALUE_OPTIONS = new Set([
   '--root', '--record', '--run', '--kind', '--stage', '--gate', '--agent', '--activity', '--status',
   '--outcome', '--cycle', '--actor', '--note', '--file', '--tariff', '--format', '--at',
   '--benchmark', '--against', '--against-record', '--baseline',
+  '--task', '--attempt', '--brief-chars', '--packet-chars', '--task-chars',
 ]);
 
 function parseArgs(argv) {
@@ -98,7 +102,8 @@ export function main(argv = process.argv.slice(2)) {
       result = importDevinLocal({ ...common, file: process.env.HARNESS_DEVIN_DB, session: process.env.HARNESS_DEVIN_SESSION,
         tariff: o.tariff ? resolve(o.tariff) : null, at: o.at });
     } else if (parsed.command === 'report') {
-      return printReport(buildReport(common), o.format, renderReport);
+      const report = buildReport(common);
+      return printReport(buildTaskLog(report), o.format, (log) => renderTaskLog(log, report.file.replace(/state\.json$/, 'resume-task-log.json')));
     } else if (parsed.command === 'task-log') {
       result = writeTaskLog(root, buildReport(common));
     } else if (parsed.command === 'dashboard') {

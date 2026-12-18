@@ -427,10 +427,3 @@ export function verifyArchive({ root, change }) {
   findings.push(...verifyBaseline({ root }).findings);
   return { ok: findings.length === 0, findings, archive: `openspec/changes/archive/${dirs[0]}`, asIsUpdatedByHarness: false };
 }
-
-// New runs write `change`; existing telemetry can still use `userStory.us`.
-export function runIdentity(telemetry) {
-  if (telemetry.change) return telemetry.change;
-  const legacy = telemetry.userStory;
-  return legacy ? { change: legacy.us, repo: legacy.repo, contractVersion: legacy.contractVersion ?? null } : {};
-}

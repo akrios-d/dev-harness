@@ -55,9 +55,9 @@ test('frontend task-log JSON and Markdown re-encode byte for byte for the shared
   assert.deepEqual(backend.tokens.total, frontendLog.tokens.total);
   assert.deepEqual(backend.tokens.perAgent, frontendLog.tokens.perAgent);
   assert.equal(backend.header.calls, null, 'backend does not track frontend loop calls');
-  assert.equal(backend.time.personMs, null, 'backend does not track decision wait windows');
+  assert.equal(backend.time.personMs, null, 'no decision wait was recorded');
   const comparison = compareReports(null, report, parseMetricsZip(zip));
-  assert.deepEqual(comparison.rows.map((row) => row.key), ['wallMs', 'tokens', 'errors']);
+  assert.deepEqual(comparison.rows.map((row) => row.key), ['wallMs', 'tokens', 'retries', 'waitMs', 'retryMs', 'errors']);
   assert.equal(comparison.rows.find((row) => row.key === 'tokens').delta, 0);
 });
 

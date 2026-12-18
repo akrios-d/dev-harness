@@ -63,14 +63,23 @@ legacy US-only record to an OpenSpec change. `run-end --outcome` accepts
 `PASS`, `PARTIAL`, `FAIL`, or `BLOCKED`; an omitted outcome stays unavailable.
 Closing a run or recording an outcome never changes a gate or approval.
 
-The telemetry JSON is created only under
-`private/harness-telemetry/<change>/<run-id>.json`, or under
-`private/harness-telemetry/<US>/<run-id>.json` for legacy runs. Writes fail if
-Git does not ignore an output, if it is tracked, if a path component is a symlink, if the record identity
-changes, or if the run has invalid/open activities. Only a pointer and run
-status are added to `executionTelemetry.runs` in the run-record; token/model
-details and event summaries remain in ignored storage. The existing project
-wrappers are not rewritten to point at another harness checkout.
+Use `--task <screen:step>` and `--attempt <n>` on `agent-start` to record a
+dispatch. Supply `--brief-chars`, `--packet-chars`, and `--task-chars` together
+to report measured input sizes without storing input text. An attempt greater
+than one is a retry; a `correction` entry by itself is not. Use paired
+`person`, `dependency`, `tool`, or `pipeline` start/end events for timed
+activities. Person time takes priority over dependency, tool, QA/pipeline,
+agent, and driver time when intervals overlap.
+
+Runs live in `private/.harness/run/<run-id>/state.json`. Run IDs are unique
+within the repository. Backend OpenSpec linkage, the change-guard baseline,
+and imported usage live in separate `open-spec.json`, `change-guard.json`,
+and `usage.json` files next to the state. The old
+`private/harness-telemetry/` store is not read or migrated. Writes fail if
+Git does not ignore an output, if it is tracked, or if any path component is
+a symlink. Records must still match their change identity. Runs with open
+activities cannot be closed. Only a pointer and run status are added to
+`executionTelemetry.runs`.
 
 ## Task log, dashboards and comparisons
 
@@ -78,33 +87,31 @@ Use the same `--root`, `--record` and `--run` arguments as `report`:
 
 | Command | Output |
 | --- | --- |
-| `task-log` | `task-log.md` and `task-log.json` in the Frontend Autopilot schema-1 format, with the activity timeline and available usage. |
-| `dashboard` | Offline `index.html` with links to the task logs, `events.csv` and `metrics.zip`. Display another run with `--against <run-id>` (optionally `--against-record <path>`), or supply `--baseline <metrics.zip>`. |
+| `task-log` | `resume-task-log.md` and `resume-task-log.json` beside the state, using the Frontend Autopilot schema-1 format. |
+| `dashboard` | Offline `index.html`, `summary.json`, and `card.json` in the dated archive, with links to the task logs, `timeline.csv`, and `metrics.zip` beside the state. Use `--against <run-id>` (optionally `--against-record <path>`) or `--baseline <metrics.zip>` for comparisons. |
 | `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
 | `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
-| `history --root .` | Rebuild run pages and the root `private/harness-telemetry/index.html`, grouped by UTC start date. No `--record` or `--run` needed. |
+| `history --root .` | Rebuild run pages and index archived cards in `private/.harness/runs/index.html`. No `--record` or `--run` needed. |
 
-Run artifacts live in a directory beside the raw run JSON, named after the
-run ID. Open the generated `index.html` directly; no server, external assets,
-or telemetry upload are required. These are point-in-time reports. Rerun the
+Archive directories use `<local YYYY-MM-DD>/<HH-MM-SS>-<12-character hash>`.
+Open the generated `index.html` directly; no server, external assets, or
+telemetry upload are required. These are point-in-time reports. Rerun the
 command after recording more events or importing usage. `history` refreshes
-the run pages with automatic comparisons, replacing any custom comparison
-previously published for a run.
+the run pages with automatic comparisons, replacing any custom comparison.
 
 The history pass rate uses only closed runs with explicit outcomes. The
-median wall time uses all closed runs with a measured duration. Rankings count
-recorded errors, correction events (the retry signal), and cumulative
-observed time. A recovered error is still an error event. Nested wrapper and
-command observations can overlap and appear as separate events; timings are
-not additive wall time.
+median also uses scored runs. Rankings count recorded errors, retried
+dispatches, and cumulative observed time. A recovered error is still an error
+event. Nested wrapper and command observations can overlap and appear as
+separate events; ranking times are not additive wall time.
 
 `--benchmark` is an operator-assigned label for repeated runs of equivalent
 work. History compares each closed run with the preceding closed run by start
 time in the same repository type, change (US for legacy records), contract
 version and benchmark. Advisory regressions flag a recorded PASS changing
-to an explicit non-PASS, any increase in recorded errors or corrections,
+to an explicit non-PASS, any increase in recorded errors or retried dispatches,
 or an increase of at least 20% in another shared measurement (including an
-increase from a recorded zero). Usage advisories also require the same source.
+increase from a recorded zero).
 An unavailable metric is never compared. Check workload and event coverage
 before interpreting a delta. Different cohorts and imported ZIP baselines
 can show shared numeric deltas but never trigger advisory flags.
@@ -114,10 +121,10 @@ The ZIP is byte-compatible with Frontend Autopilot: a single stored
 Readers verify the canonical bytes and reject files over 4 KiB or summaries
 without a valid measurement. The key order is `wallMs`, `tokens`, `retries`,
 `chars`, `waitMs`, `retryMs`, `errors`, `peak`, `retryTokens`, `fixed`. The
-backend exports elapsed time, complete input-plus-output counters, and the
-number of error or interrupted rows in the observed timeline. Unsupported
-measurements are omitted; an explicit correction does not establish an agent
-retry. For an open run, the elapsed time ends at the last recorded event.
+backend can supply all ten keys when the required measurements are recorded.
+Missing measurements are omitted. Open-run wall time ends at the last recorded
+event. Screen summaries group explicitly named dispatches by the part of
+`--task` before the colon; they do not infer a screen from the stage.
 Identifiers, outcome, benchmark, timestamps, notes, AIU, and monetary cost
 are not part of the ZIP. Regenerate older backend ZIPs before importing them.
 
@@ -126,18 +133,21 @@ separators and blank cells for unknown values. Paired records use the activity
 start time and reported duration; run markers and private notes do not become
 timeline rows. The task-log JSON uses schema `1` and the frontend names for
 the header, timeline, agents, usage and timing. Missing frontend-only data,
-including loop calls, dispatch attempts, task files, visual fix rounds,
-component inventory and decision-wait timing, remains null or an empty
-collection as appropriate. Requests, prompts and transcripts are not exported.
-Use `report --format json` or the offline dashboard for backend-specific data
-such as OpenSpec identity, per-stage usage, AIU, and tariff-based cost. The
-files remain private (`0600`, directories `0700`); review before sharing.
+including loop calls, task files, visual fix rounds, and component inventory,
+remains null or an empty collection as appropriate. The backend commands
+record their own lifecycle and export snapshots; they do not run the
+frontend's live dashboard or dispatch protocol. `report --format json`
+prints the same task-log schema. Backend-only details, including normalized
+AIU and tariff-based estimates, stay in `usage.json`. Requests, prompts and
+transcripts are not exported. The files remain private (`0600`, directories
+`0700`); review before sharing.
 
 ## Usage and cost semantics
 
 `import-copilot-otel` reads OTLP JSON (`resourceSpans`) or JSON-lines spans and
-keeps only model, timestamp, agent name and explicit `gen_ai.usage.*` counters.
-Import requires one closed `run-start` / `run-end` window. Spans outside it are
+keeps model, timestamp, agent label, explicit `gen_ai.usage.*` counters, and
+allowlisted `harness.context.tokens`, `harness.context.fixed_tokens`, and
+`harness.context.limit` measurements. Import requires one closed run window. Spans outside it are
 ignored. A call gets a stage, gate or agent only when exactly one matching
 recorded interval covers its timestamp; overlapping intervals remain
 unassigned, even with the same label. An explicitly reported agent label can
@@ -147,10 +157,10 @@ count is otherwise inferred.
 An unreported metric is JSON `null` and prints as `unavailable`; an explicitly
 reported zero remains `0`. If any call lacks a metric, that metric's aggregate
 is unavailable rather than an incomplete sum. A run with no matching model
-calls has `usage.status: unavailable` and `reportedCallCount: null`. The
+calls has `tokens.available: false` in the task log. The
 separate `importedCallCount: 0` says only that this import contained no
 in-window call records; it is not a measured platform call count. Reports label
-these fields explicitly. Usage is broken down by agent, stage, and gate.
+these fields explicitly. Shared reports break usage down by agent.
 Unassigned calls remain visible separately. An agent without attributable
 calls has unavailable usage, not zero, and an attributed subtotal covers only
 those imported calls, not necessarily all the agent's work.
