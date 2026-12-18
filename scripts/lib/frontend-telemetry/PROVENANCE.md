@@ -5,6 +5,9 @@ These modules are used with authorization from the copyright holder, as
 confirmed by the requesting user. The original notice is in [LICENSE.md].
 
 The dashboard branding and storage integration are adapted for Dev Harness.
+The local OTLP receiver, Devin counter sampling and subagent event collection
+are adapted from `scripts/devin-collector.mjs`, `scripts/lib/devin-usage.mjs`
+and `guardrails/scripts/lib/agent-events.mjs` at the same revision.
 The source checkout, client files, and client branding are not bundled.
 
 [LICENSE.md]: ./LICENSE.md

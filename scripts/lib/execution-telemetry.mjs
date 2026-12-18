@@ -3,16 +3,19 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attributeUsage, parseUsage, uniqueRunSpans } from './frontend-telemetry/copilot-usage.mjs';
-import { loadRunInputs, writeLoopCall } from './frontend-telemetry/run-inputs.mjs';
+import { callLog, loadRunInputs, writeLoopCall } from './frontend-telemetry/run-inputs.mjs';
 import { inventory } from './frontend-telemetry/run-inventory.mjs';
+import { DEVIN_USAGE } from './frontend-telemetry/devin-collector.mjs';
+import { detectDevin, devinRequests } from './frontend-telemetry/devin-sampling.mjs';
 import { modelUsageRecords, parseNormalizedUsage } from './usage/normalized-records.mjs';
 import { readDevinUsage } from './usage/devin-local.mjs';
 import { activityPath, readActivity } from './execution-activity.mjs';
-import { ensurePrivateDirectories, privateFile, readPrivateJson, writePrivateJson } from './private-store.mjs';
+import { ensurePrivateDirectories, privateFile, readPrivateInput, readPrivateJson, writePrivateJson } from './private-store.mjs';
 import { WORK_ID, workId } from './openspec.mjs';
 
-export const RUN_DIR = 'private/.harness/run';
-export const TELEMETRY_DIR = 'private/.harness/runs';
+export const RUN_DIR = '.harness/run';
+export const TELEMETRY_DIR = '.harness/runs';
+export const USAGE_DROP = '.harness/copilot-otel.jsonl';
 const METRICS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens', 'totalNanoAiu', 'reportedDurationMs'];
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
@@ -219,9 +222,22 @@ export function recordDriverCall({ root = process.cwd(), recordPath, runId, star
   const record = recordFile(base, recordPath);
   const { relPath, telemetry } = loadRun(base, record.identity, runId, { matchContractVersion: false });
   if (telemetry.finishedAt || startedAt < telemetry.createdAt) return;
-  writeLoopCall(base, posix.dirname(relPath), {
+  const dir = posix.dirname(relPath);
+  const pinned = callLog(base, dir).findLast((call) => call.devinAfter?.length)?.devinAfter;
+  let devin;
+  let requests;
+  try {
+    devin = detectDevin(base, pinned);
+    requests = devinRequests(devin, pinned, Date.parse(telemetry.createdAt));
+  } catch (error) {
+    console.error(`execution-telemetry: cannot read local Devin counters (${error.code ?? 'invalid data'})`);
+    devin = { status: 'unreadable' };
+  }
+  writeLoopCall(base, dir, {
     startedAt, at: new Date().toISOString(), done: null, choice: null, reopen: false, request: false,
     repeated: false, refused: 0, action: { id: null, type: 'next', step: label(decision.step, 'driver step'), result: null }, ran: [],
+    devinAfter: devin.samples, devinStatus: devin.status,
+    ...(requests?.length ? { devinRequests: requests } : {}),
   });
 }
 
@@ -322,20 +338,30 @@ export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at 
 
 function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPath = null, at = new Date().toISOString() }, source, load) {
   const base = resolve(root);
-  const recordInfo = recordFile(base, recordPath);
-  const { relPath, telemetry } = loadRun(base, recordInfo.identity, runId);
+  const { relPath, telemetry, metadata } = resolveRun(base, recordPath, runId);
   if (telemetry.finishedAt == null) fail('usage import requires a closed run (run-start and run-end events)');
   const file = runSidecar(base, relPath, 'usage.json');
   if (existsSync(file)) fail('usage was already imported for this run; start a new run to avoid duplicate attribution');
+  const usage = projectUsage(base, relPath, telemetry, metadata.identity, source, load, { tariffPath, at });
+  ensurePrivateDirectories(base, relPath);
+  writePrivateJson(file, usage);
+  return {
+    runId, importedCallCount: usage.calls.length,
+    reportedCallCount: usage.calls.length || null,
+    usageStatus: usage.status, costStatus: usage.costEstimate.status,
+  };
+}
+
+function projectUsage(root, relPath, telemetry, identity, source, load, { tariffPath = null, at = new Date().toISOString() } = {}) {
   const runStart = Date.parse(telemetry.createdAt);
-  const runEnd = Date.parse(telemetry.finishedAt);
+  const runEnd = telemetry.finishedAt ? Date.parse(telemetry.finishedAt) : Date.parse(at);
   const { records, digest = null, operations = [] } = load(runStart, runEnd);
-  const { windows } = loadRunInputs(base, posix.dirname(relPath), telemetry);
+  const { windows } = loadRunInputs(root, posix.dirname(relPath), telemetry);
   const calls = records.filter((row) => row.at >= runStart && row.at <= runEnd)
-    .map((row) => usageCall(row, telemetry, recordInfo.identity, windows));
+    .map((row) => usageCall(row, telemetry, identity, windows));
   if (calls.length > 5000) fail('usage import exceeds the 5000-call limit');
   const tariff = tariffPath ? tariffData(tariffPath) : null;
-  const usage = {
+  return {
     status: calls.length ? 'reported' : 'unavailable',
     source: calls.length ? source : null,
     importedAt: iso(at),
@@ -345,13 +371,6 @@ function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPa
     tariff,
     costEstimate: estimateCost(calls, tariff),
   };
-  ensurePrivateDirectories(base, relPath);
-  writePrivateJson(file, usage);
-  return {
-    runId, importedCallCount: calls.length,
-    reportedCallCount: calls.length ? calls.length : null,
-    usageStatus: usage.status, costStatus: usage.costEstimate.status,
-  };
 }
 
 function loadExport(file, parse) {
@@ -360,30 +379,32 @@ function loadExport(file, parse) {
 }
 
 export function importCopilotOtel(options) {
-  return importUsage(options, 'copilot-otel', (from, to) => {
-    const { records: spans, digest } = loadExport(options.file, parseUsage);
-    const selected = uniqueRunSpans(spans, options.runId, from, to);
-    if (selected.length > 20000) fail('usage import exceeds the 20000-span limit');
-    const valid = (value) => Number.isFinite(value) && value >= 0 ? value : null;
-    const roleOf = (value) => typeof value === 'string' && LABEL.test(value) ? value : null;
-    const { operations } = attributeUsage({ spans: selected, from, to, roleOf });
-    const spanKey = (span, id) => JSON.stringify([span.trace, id]);
-    const parents = new Map(selected.filter((span) => span.id).map((span) => [spanKey(span, span.id), span]));
-    const agentFor = (span) => {
-      for (let parent = parents.get(spanKey(span, span.parent)), depth = 0; parent && depth < 64;
-        parent = parents.get(spanKey(parent, parent.parent)), depth++) {
-        if (parent.op === 'invoke_agent' && roleOf(parent.agent)) return roleOf(parent.agent);
-      }
-      return roleOf(span.agent);
-    };
-    const records = selected.filter((span) => span.op === 'chat' && (valid(span.input) != null || valid(span.output) != null)).map((span) => ({
-      at: span.start, agent: agentFor(span), model: span.model,
-      inputTokens: valid(span.input), outputTokens: valid(span.output),
-      cacheReadTokens: valid(span.cacheRead), cacheWriteTokens: valid(span.cacheWrite), reasoningTokens: valid(span.reasoning),
-      context: valid(span.context), fixed: valid(span.fixed), limit: valid(span.limit),
-    }));
-    return { records, digest, operations };
-  });
+  return importUsage(options, 'copilot-otel', (from, to) => copilotRecords(readFileSync(options.file), options.runId, from, to));
+}
+
+function copilotRecords(raw, runId, from, to) {
+  const digest = createHash('sha256').update(raw).digest('hex');
+  const selected = uniqueRunSpans(parseUsage(raw.toString()), runId, from, to);
+  if (selected.length > 20000) fail('usage import exceeds the 20000-span limit');
+  const valid = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+  const roleOf = (value) => typeof value === 'string' && LABEL.test(value) ? value : null;
+  const { operations } = attributeUsage({ spans: selected, from, to, roleOf });
+  const spanKey = (span, id) => JSON.stringify([span.trace, id]);
+  const parents = new Map(selected.filter((span) => span.id).map((span) => [spanKey(span, span.id), span]));
+  const agentFor = (span) => {
+    for (let parent = parents.get(spanKey(span, span.parent)), depth = 0; parent && depth < 64;
+      parent = parents.get(spanKey(parent, parent.parent)), depth++) {
+      if (parent.op === 'invoke_agent' && roleOf(parent.agent)) return roleOf(parent.agent);
+    }
+    return roleOf(span.agent);
+  };
+  const records = selected.filter((span) => span.op === 'chat' && (valid(span.input) != null || valid(span.output) != null)).map((span) => ({
+    at: span.start, agent: agentFor(span), model: span.model,
+    inputTokens: valid(span.input), outputTokens: valid(span.output),
+    cacheReadTokens: valid(span.cacheRead), cacheWriteTokens: valid(span.cacheWrite), reasoningTokens: valid(span.reasoning),
+    context: valid(span.context), fixed: valid(span.fixed), limit: valid(span.limit),
+  }));
+  return { records, digest, operations };
 }
 
 export function importNormalizedUsage(options) {
@@ -422,12 +443,18 @@ function durations(telemetry, kind, field) {
   }));
 }
 
-export function buildReport({ root = process.cwd(), recordPath, runId }) {
+export function buildReport({ root = process.cwd(), recordPath, runId, usageFile }) {
   const base = resolve(root);
-  const recordInfo = recordFile(base, recordPath);
-  const { relPath, telemetry, metadata } = loadRun(base, recordInfo.identity, runId);
+  const { relPath, telemetry, metadata } = resolveRun(base, recordPath, runId);
   ensurePrivateDirectories(base, relPath);
-  return projectReport(base, telemetry, metadata, relPath);
+  return projectReport(base, telemetry, metadata, relPath, usageFile);
+}
+
+function resolveRun(root, recordPath, runId) {
+  if (recordPath != null) return loadRun(root, recordFile(root, recordPath).identity, runId);
+  const { relPath } = telemetryLocation(root, runId);
+  const { identity } = readPrivateJson(runSidecar(root, relPath, 'open-spec.json'), 'OpenSpec run metadata');
+  return loadRun(root, identity, runId);
 }
 
 export function loadRun(root, record, runId, { matchContractVersion = true } = {}) {
@@ -450,7 +477,7 @@ function readTelemetry(file, runId) {
   return telemetry;
 }
 
-export function listReports(root) {
+function runEntries(root) {
   const dir = resolve(root, RUN_DIR);
   if (!lstatSync(dir, { throwIfNoEntry: false })) return [];
   privateFile(root, `${RUN_DIR}/.check`);
@@ -460,16 +487,32 @@ export function listReports(root) {
       if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return [];
       const telemetry = readTelemetry(file, name);
       const metadata = readPrivateJson(runSidecar(root, relPath, 'open-spec.json'), 'OpenSpec run metadata');
-      return [projectReport(root, telemetry, metadata, relPath)];
+      return [{ name, relPath, telemetry, metadata, modified: lstatSync(file).mtimeMs }];
     });
 }
 
-function projectReport(root, telemetry, { identity, benchmark }, relPath) {
+export function latestRun(root) {
+    return runEntries(root).sort((a, b) => b.modified - a.modified)[0]?.name;
+}
+
+export function listReports(root) {
+    return runEntries(root).map(({ relPath, telemetry, metadata }) => projectReport(root, telemetry, metadata, relPath));
+}
+
+function projectReport(root, telemetry, { identity, benchmark }, relPath, usageExport) {
   const events = telemetry.driver.log;
-  const usageFile = runSidecar(root, relPath, 'usage.json');
-  const storedUsage = existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : { status: 'unavailable', source: null, calls: [] };
-  const observed = readActivity(root, relPath, telemetry);
   const inputs = loadRunInputs(root, posix.dirname(relPath), telemetry);
+  const usageFile = runSidecar(root, relPath, 'usage.json');
+  const devinPath = `${posix.dirname(relPath)}/${DEVIN_USAGE}`;
+  const devinRaw = !usageExport && !existsSync(usageFile) ? readPrivateInput(root, devinPath) : null;
+  const local = inputs.devinRequests.length > 0 ? JSON.stringify(inputs.devinRequests) : null;
+  const raw = usageExport ? readFileSync(usageExport) : existsSync(usageFile) ? null : devinRaw ?? local ?? readPrivateInput(root, USAGE_DROP);
+  const source = usageExport ? posix.basename(usageExport.replaceAll('\\', '/')) : devinRaw != null ? devinPath
+    : local != null ? 'local request metrics' : USAGE_DROP;
+  const storedUsage = raw != null ? projectUsage(root, relPath, telemetry, identity, source,
+    (from, to) => copilotRecords(raw, telemetry.run, from, to))
+    : existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : { status: 'unavailable', source: null, calls: [] };
+  const observed = readActivity(root, relPath, telemetry);
   inputs.inventory = inventory(root, harnessRoot, telemetry, inputs.windows.flatMap(({ taskId }) => taskId ? [taskId.split(':')[0]] : []));
   const eventCounts = Object.fromEntries(['decision', 'correction', 'human-intervention'].map((kind) => [kind, events.filter((event) => event.kind === kind).length]));
   const gates = events.filter((event) => event.kind === 'gate' || event.kind === 'gate-end').map((event) => ({
@@ -484,6 +527,8 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath) {
   const usage = {
     status: storedUsage.status,
     source: storedUsage.source,
+    tool: devinRaw != null || inputs.devin || storedUsage.source === 'devin-local' ? 'devin' : 'copilot',
+    dropAt: resolve(root, USAGE_DROP),
     importedCallCount: storedUsage.calls.length,
     reportedCallCount: storedUsage.status === 'reported' ? storedUsage.calls.length : null,
     models: [...new Set(storedUsage.calls.map((call) => call.model).filter(Boolean))],

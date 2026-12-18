@@ -1,7 +1,9 @@
-import { appendFileSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
-import { ensurePrivateDirectories, privateFile } from '../private-store.mjs';
+import { appendPrivateLines, privateFile, readPrivateInput as readFile } from '../private-store.mjs';
+import { readAgentEvents, hookInterval } from './agent-events.mjs';
+import { devinCost } from './devin-sampling.mjs';
 
 const label = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
 const taskId = /^[a-zA-Z0-9][a-zA-Z0-9._-]*:[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
@@ -9,34 +11,13 @@ const count = (v) => Number.isSafeInteger(v) && v >= 0;
 const timestamp = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
 const actionTypes = ['next', 'dispatch', 'analyse', 'ask', 'decide', 'end'];
 const work = ['dispatch', 'analyse'];
-const limit = 2 * 1024 * 1024;
 
-export function readPrivateInput(root, path) {
-  const { file } = privateFile(root, path);
-  const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return null;
-  if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw new Error('telemetry input must be a private regular file below 2 MiB');
-  return readFileSync(file, 'utf8');
-}
-const readFile = readPrivateInput;
-
-function callLog(root, dir) {
+export function callLog(root, dir) {
   return (readFile(root, `${dir}/loop-calls.jsonl`) ?? '').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 }
 
 export function writeLoopCall(root, dir, row) {
-  const { file, relativePath } = privateFile(root, `${dir}/loop-calls.jsonl`);
-  ensurePrivateDirectories(root, relativePath);
-  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
-  try {
-    const stat = fstatSync(fd);
-    const value = `${JSON.stringify(row)}\n`;
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size + Buffer.byteLength(value) > limit) throw new Error('loop call log must be a private regular file below 2 MiB');
-    fchmodSync(fd, 0o600);
-    appendFileSync(fd, value);
-  } finally {
-    closeSync(fd);
-  }
+  appendPrivateLines(root, `${dir}/loop-calls.jsonl`, [row]);
 }
 
 function fixSource(text) {
@@ -78,8 +59,7 @@ function taskFiles(root, dir) {
 function dispatchInput(root, dir, item, paths) {
   if (!item || !Array.isArray(paths)) return null;
   const packets = [];
-  for (const name of paths) {
-    const path = typeof name === 'string' && name.startsWith('.harness/') ? `private/${name}` : name;
+  for (const path of paths) {
     if (typeof path !== 'string' || !path.startsWith(`${dir}/`) || !/^(?:packets|context)\/[a-zA-Z0-9._-]+\.md$/.test(path.slice(dir.length + 1))) return null;
     const text = readFile(root, path);
     if (text == null) return null;
@@ -93,6 +73,7 @@ function dispatchInput(root, dir, item, paths) {
 
 export function loadRunInputs(root, dir, state) {
   const tasks = taskFiles(root, dir);
+  const hooks = readAgentEvents(root, dir);
   const calls = callLog(root, dir).filter((c) => timestamp(c?.startedAt) && timestamp(c.at) &&
     c.startedAt >= state.createdAt && c.at >= c.startedAt && (!state.finishedAt || c.at <= state.finishedAt) &&
     actionTypes.includes(c.action?.type)).sort((a, b) => a.at.localeCompare(b.at));
@@ -108,12 +89,13 @@ export function loadRunInputs(root, dir, state) {
     }
     return (Array.isArray(call.dispatches) ? call.dispatches : []).filter((d) => taskId.test(d.taskId ?? '') &&
       label.test(d.role ?? '') && count(d.attempt) && d.attempt > 0).map((d) => {
-      const path = typeof d.task === 'string' && d.task.startsWith('.harness/') ? `private/${d.task}` : d.task;
+      const path = d.task;
       const item = typeof path === 'string' ? tasks.get(path) : tasks.get(`${d.taskId}:${d.attempt}`);
-      return { kind: 'agent', name: d.role, at, ms, taskId: d.taskId, attempt: d.attempt,
+      const interval = hookInterval(hooks, d.role, at, end);
+      return { kind: 'agent', name: d.role, at: interval?.at ?? at, ms: interval?.ms ?? ms, taskId: d.taskId, attempt: d.attempt,
         status: end ? 'returned' : state.finishedAt ? 'interrupted' : 'waiting', outcome: end ? 'returned' : 'not returned', action: action.id,
         task: item?.file, fixSource: item?.fix, input: dispatchInput(root, dir, item, d.read) ?? undefined,
-        what: `${d.taskId} attempt ${d.attempt}`, timeSource: 'dispatch to --done' };
+        what: `${d.taskId} attempt ${d.attempt}`, timeSource: interval ? 'subagent hooks' : 'dispatch to --done' };
     });
   });
   const roundFields = ['n', 'before', 'after'];
@@ -131,6 +113,8 @@ export function loadRunInputs(root, dir, state) {
   }));
   return {
     tasks, windows, rounds, callCount: calls.length || null,
+    devin: devinCost(calls), devinStatus: calls.findLast((call) => call.devinStatus)?.devinStatus,
+    devinRequests: calls.flatMap((call) => Array.isArray(call.devinRequests) ? call.devinRequests : []),
     dispatchActions: calls.length ? calls.filter((call) => work.includes(call.action.type) && !call.repeated).length : null,
     lastCall: calls.at(-1)?.at,
     duplicateChars: tasks.size ? [...tasks].filter(([key, item]) => key.startsWith(`${dir}/`) && item)

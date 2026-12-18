@@ -3,7 +3,7 @@ import { appendFileSync, closeSync, constants, fchmodSync, fstatSync, lstatSync,
 import { resolve } from 'node:path';
 import { ensurePrivateDirectories, privateFile } from './private-store.mjs';
 
-const SINK = /^private\/\.harness\/run\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\/activity\.jsonl$/;
+const SINK = /^\.harness\/run\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\/activity\.jsonl$/;
 const LABEL = /^[a-zA-Z0-9][a-zA-Z0-9. _-]{0,79}$/;
 const STATES = ['ok', 'error', 'interrupted', 'skipped'];
 const LIMIT = 2 * 1024 * 1024;

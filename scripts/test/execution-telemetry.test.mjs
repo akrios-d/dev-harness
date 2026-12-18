@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,9 @@ import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
 import { publishDashboard, readBaseline } from '../lib/telemetry-dashboard.mjs';
 import { runProfile, screenMetrics } from '../lib/telemetry-task-log.mjs';
 import { serveDashboard } from '../lib/telemetry-live.mjs';
+import { serveCollector } from '../lib/frontend-telemetry/devin-collector.mjs';
+import { hookInterval, readAgentEvents } from '../lib/frontend-telemetry/agent-events.mjs';
+import { detectDevin, devinCost, devinRequests } from '../lib/frontend-telemetry/devin-sampling.mjs';
 
 const rootHarness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -19,7 +22,7 @@ function project(t, { ignored = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'harness-telemetry-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q', root]);
-  writeFileSync(join(root, '.gitignore'), ignored ? 'private/\n' : 'node_modules/\n');
+  writeFileSync(join(root, '.gitignore'), ignored ? 'private/\n.harness/\n' : 'node_modules/\n');
   mkdirSync(join(root, 'private/harness-runs'), { recursive: true });
   writeFileSync(join(root, 'private/harness-runs/US-001.json'), JSON.stringify({
     us: 'US-001', repo: 'backend', contractVersion: '1.0.0', checks: [],
@@ -29,7 +32,7 @@ function project(t, { ignored = true } = {}) {
 
 const recordPath = 'private/harness-runs/US-001.json';
 const runId = 'run-001';
-const runDir = `private/.harness/run/${runId}`;
+const runDir = `.harness/run/${runId}`;
 const statePath = `${runDir}/state.json`;
 const at = (minute, second = 0) => `2026-01-01T00:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}.000Z`;
 const call = (start, attrs) => ({
@@ -52,12 +55,12 @@ function finishedRun(root) {
 test('writes private telemetry only when git ignores its destination and links it from the run-record', (t) => {
   const root = project(t, { ignored: false });
   assert.throws(() => startRun({ root, recordPath, runId, at: at(0) }), /not ignored by git/);
-  assert.equal(existsSync(join(root, 'private/.harness')), false);
+  assert.equal(existsSync(join(root, '.harness')), false);
 
-  writeFileSync(join(root, '.gitignore'), 'private/\n');
+  writeFileSync(join(root, '.gitignore'), 'private/\n.harness/\n');
   const result = startRun({ root, recordPath, runId, at: at(0) });
   assert.equal(result.file, statePath);
-  assert.equal(statSync(join(root, 'private/.harness')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, '.harness')).mode & 0o777, 0o700);
   assert.equal(statSync(join(root, runDir)).mode & 0o777, 0o700);
   const record = JSON.parse(readFileSync(join(root, recordPath), 'utf8'));
   assert.deepEqual(record.executionTelemetry.runs[0], {
@@ -228,14 +231,113 @@ test('CLI reports closed runs with no imported usage as unavailable in JSON and 
   assert.equal(report.status, 0, report.stderr);
   const json = JSON.parse(report.stdout);
   assert.equal(json.schema, 1);
-  assert.deepEqual(json.tokens, { available: false, source: null, dropAt: null });
-  chmodSync(join(root, 'private/.harness'), 0o755);
+  assert.deepEqual(json.tokens, { available: false, source: null, dropAt: resolve(realpathSync(root), '.harness/copilot-otel.jsonl') });
+  chmodSync(join(root, '.harness'), 0o755);
   chmodSync(join(root, runDir), 0o755);
   const markdown = run(['report', '--record', recordPath, '--run', runId, '--format', 'markdown']);
   assert.equal(markdown.status, 0, markdown.stderr);
-  assert.equal(statSync(join(root, 'private/.harness')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, '.harness')).mode & 0o777, 0o700);
   assert.equal(statSync(join(root, runDir)).mode & 0o777, 0o700);
   assert.match(markdown.stdout, /Tokens/i);
+});
+
+test('frontend launcher reads the default OTEL drop and honors --usage without retaining the raw export', (t) => {
+  const root = project(t);
+  finishedRun(root);
+  const spans = (count) => JSON.stringify(call(at(2, 1), {
+    'gen_ai.usage.input_tokens': count, 'gen_ai.usage.output_tokens': 1,
+    'gen_ai.conversation.id': 'private-session',
+  }));
+  writeFileSync(join(root, '.harness/copilot-otel.jsonl'), spans(20), { mode: 0o600 });
+  const execute = (...args) => {
+    const result = spawnSync(process.execPath, [join(rootHarness, '.harness/harness.mjs'), 'task-log', ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(join(root, runDir, 'resume-task-log.json'), 'utf8');
+  };
+  const automatic = execute();
+  assert.equal(JSON.parse(automatic).tokens.total.input, 20);
+  assert.equal(JSON.parse(automatic).tokens.source, '.harness/copilot-otel.jsonl');
+  writeFileSync(join(root, 'otlp.json'), spans(40));
+  const explicit = execute('--run', runId, '--usage', 'otlp.json');
+  assert.equal(JSON.parse(explicit).tokens.total.input, 40);
+  assert.equal(JSON.parse(explicit).tokens.source, 'otlp.json');
+  assert.doesNotMatch(explicit, /private-session/);
+  assert.match(readFileSync(join(root, runDir, 'resume-task-log.md'), 'utf8'), /\.harness\/run\/run-001\/resume-task-log\.json/);
+});
+
+test('loopback Devin OTLP accepts selected sessions and persists only sanitized usage', async (t) => {
+  const root = project(t);
+  startRun({ root, recordPath, runId, at: at(0) });
+  const { server, url } = await serveCollector(root, statePath, '0', ['private-session']);
+  t.after(() => new Promise((done) => server.close(done)));
+  const request = (session) => ({
+    eventName: 'api_request', timeUnixNano: `${Date.parse(at(1))}000000`, body: { stringValue: 'private-content' },
+    attributes: [
+      { key: 'session.id', value: { stringValue: session } },
+      { key: 'request.id', value: { stringValue: 'private-req' } },
+      { key: 'input_tokens', value: { intValue: '12' } },
+      { key: 'output_tokens', value: { intValue: '3' } },
+    ],
+  });
+
+  test('subagent hooks time a matching dispatch without retaining raw IDs', (t) => {
+    const root = project(t);
+    startRun({ root, recordPath, runId, at: at(0) });
+    for (const [kind, timestamp] of [['start', at(1)], ['stop', at(2)]]) {
+      const result = spawnSync(process.execPath, [join(rootHarness, '.harness/harness.mjs'), 'hook', `agent-${kind}`], {
+        cwd: root, encoding: 'utf8', input: JSON.stringify({
+          timestamp, agentName: 'worker', agentId: 'private-agent-id', sessionId: 'private-session-id',
+        }),
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const rows = readAgentEvents(root, runDir);
+    assert.equal(rows.length, 2);
+    assert.doesNotMatch(JSON.stringify(rows), /private-/);
+    assert.deepEqual(hookInterval(rows, 'worker', at(0), at(3)), { at: at(1), ms: 60000 });
+    assert.equal(hookInterval([...rows, rows[0]], 'worker', at(0), at(3)), null);
+  });
+
+  test('local Devin discovery is project scoped and counter deltas are separate', (t) => {
+    const Database = process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
+    if (!Database) return t.skip('requires Node SQLite');
+    const root = project(t);
+    const file = join(root, 'sessions.db');
+    const db = new Database(file);
+    t.after(() => db.close());
+    db.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT, last_activity_at INTEGER, metadata TEXT);
+      CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, chat_message TEXT);
+    `);
+    const insert = db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)');
+    insert.run('private-session', root, Date.now(), JSON.stringify({ total_acu_cost: 3, total_credit_cost: 8 }));
+    insert.run('other-session', dirname(root), Date.now(), '{}');
+    const before = detectDevin(root, null, file);
+    assert.equal(before.status, 'connected');
+    assert.doesNotMatch(JSON.stringify(before.samples), /private-session/);
+    db.prepare('UPDATE sessions SET metadata = ? WHERE id = ?').run(
+      JSON.stringify({ total_acu_cost: 5, total_credit_cost: 9 }), 'private-session');
+    db.prepare('INSERT INTO message_nodes (session_id, chat_message) VALUES (?, ?)').run('private-session', JSON.stringify({
+      content: 'private-content',
+      metadata: { request_id: 'private-request', started_generation_at: at(1),
+        metrics: { context_input_tokens: 30, output_tokens: 7 } },
+    }));
+    const after = detectDevin(root, before.samples, file);
+    assert.deepEqual(devinCost([{ devinAfter: before.samples }, { devinAfter: after.samples }]), { acu: 2, credits: 1, partial: true });
+    const requests = devinRequests(after, before.samples, Date.parse(at(0)));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].attributes['gen_ai.usage.input_tokens'], 30);
+    assert.doesNotMatch(JSON.stringify(requests), /private-/);
+    assert.deepEqual(devinRequests(after, after.samples, Date.parse(at(0))), []);
+  });
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ resourceLogs: [{ scopeLogs: [{ logRecords: [request('private-session'), request('different')] }] }] }),
+  });
+  assert.equal(response.status, 200);
+  const file = join(root, runDir, 'devin-usage.jsonl');
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /private-|different/);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(buildReport({ root, runId }).usage.totals.inputTokens, 12);
 });
 
 test('CLI help documents conditional event requirements and rejects missing end outcomes', (t) => {
@@ -385,7 +487,7 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   assert.ok(html.includes('"run":"later"') && html.includes('"status":"FAIL"'));
   assert.ok(/"path":"\d{4}-\d\d-\d\d\/\d\d-\d\d-\d\d-[a-f0-9]{12}"/.test(html));
   const dashboard = run('dashboard', '--record', recordPath, '--run', 'later');
-  assert.match(dashboard['index.html'], /^private\/\.harness\/runs\//);
+  assert.match(dashboard['index.html'], /^\.harness\/runs\//);
   assert.equal(JSON.parse(readFileSync(join(root, dashboard['card.json']), 'utf8')).run, 'later');
   assert.doesNotMatch(readFileSync(join(root, dashboard['index.html']), 'utf8'), /1\+1|<script> "sample"/);
   assert.equal(readFileSync(join(root, dashboard['timeline.csv']), 'utf8'), [
@@ -406,7 +508,7 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   for (const path of Object.values(dashboard)) {
     assert.equal(statSync(join(root, path)).mode & 0o777, 0o600);
   }
-  assert.equal(statSync(join(root, 'private/.harness/run/later')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(root, '.harness/run/later')).mode & 0o777, 0o700);
   const valid = readFileSync(zip);
   valid[valid.length - 1] ^= 1;
   const invalid = join(root, 'private/invalid.zip');
@@ -420,13 +522,13 @@ test('reads native loop calls, task files and visual inventory without copying p
   startRun({ ...common, at: at(0) });
   const dir = join(root, runDir);
   for (const path of ['tasks', 'briefs', 'packets']) mkdirSync(join(dir, path));
-  mkdirSync(join(root, 'private/.harness/specs/orders'), { recursive: true });
+  mkdirSync(join(root, '.harness/specs/orders'), { recursive: true });
   const taskText = 'read briefs/developer.md\nfix (attempt 2)\nfailed: private diagnosis';
   writeFileSync(join(dir, 'tasks/orders.implement.2.md'), taskText);
   writeFileSync(join(dir, 'briefs/developer.md'), 'private brief');
   writeFileSync(join(dir, 'packets/orders.md'), 'private packet');
-  writeFileSync(join(root, 'private/.harness/catalog.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
-  writeFileSync(join(root, 'private/.harness/specs/orders/spec.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
+  writeFileSync(join(root, '.harness/catalog.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
+  writeFileSync(join(root, '.harness/specs/orders/spec.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
   writeFileSync(join(dir, 'loop-calls.jsonl'), [
     { startedAt: at(0), at: at(1), action: { id: 'action-1', type: 'dispatch' }, dispatches: [
       { taskId: 'orders:implement', role: 'backend', attempt: 2, task: `${runDir}/tasks/orders.implement.2.md`, read: [`${runDir}/packets/orders.md`] },

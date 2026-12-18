@@ -4,7 +4,6 @@ import { profile } from './frontend-telemetry/insights.mjs';
 export { renderLog as renderTaskLog } from './frontend-telemetry/task-log-render.mjs';
 
 const failure = /^(fail|failed|no-go|blocked|error|interrupted)$/i;
-const sources = { 'devin-local': 'devin', 'copilot-otel': 'copilot' };
 
 function harnessVersion() {
   try {
@@ -59,7 +58,7 @@ export function timelineRows(report) {
 }
 
 function tokensFor(usage) {
-  if (!usage.reportedCallCount) return { available: false, source: null, dropAt: null };
+  if (!usage.reportedCallCount) return { available: false, source: null, dropAt: usage.dropAt };
   const metrics = (row) => ({
     input: row.inputTokens, output: row.outputTokens, cacheRead: row.cacheReadTokens,
     cacheWrite: row.cacheWriteTokens, reasoning: row.reasoningTokens,
@@ -144,10 +143,12 @@ export function buildTaskLog(report, generatedAt = new Date().toISOString()) {
       start: report.startedAt, end, wallMs, calls: callCount, callsSource: callCount == null ? null : 'loop-calls.jsonl',
       dispatches: agentRows.length && agentRows.every((row) => row.taskId) ? agentRows.length : null,
       dispatchActions: report.inputs?.dispatchActions ?? null,
-      tool: sources[report.usage.source] ?? null, harness: harnessVersion(), node: process.version, os: `${platform()} ${release()}`,
+      tool: report.usage.tool, harness: harnessVersion(), node: process.version, os: `${platform()} ${release()}`,
     },
     inventory: { ...(report.inputs?.inventory ?? { skills: [], components: null }), duplicateChars: report.inputs?.duplicateChars ?? null,
       missing: agentRows.length ? agentRows.filter((row) => !row.input).length : null },
+    ...(report.inputs?.devin ? { devin: report.inputs.devin } : {}),
+    ...(report.inputs?.devinStatus ? { devinStatus: report.inputs.devinStatus } : {}),
     timeline, agents, fixCycles, rounds: report.inputs?.rounds ?? {},
     time: {
       wallMs, agentsMs: elapsed(agentRows), scriptsMs: null,

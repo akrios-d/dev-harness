@@ -5,4 +5,6 @@ dist/
 .angular/
 .local-private/
 private/
+/.harness/*
+!/.harness/harness.mjs
 application-private.yaml

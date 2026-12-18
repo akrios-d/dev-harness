@@ -1,13 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync,
+  readFileSync, renameSync, writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+
+const privatePrefix = /^(?:private|\.harness)[/\\]/;
+const telemetryLimit = 2 * 1024 * 1024;
 
 export function privateFile(root, path) {
   const base = resolve(root);
   const file = resolve(base, path);
   const rel = relative(base, file);
-  if (!rel.startsWith(`private${sep}`) || isAbsolute(rel) || (sep === '/' && rel.includes('\\'))) {
-    throw new Error('private storage path must be inside private/');
+  if (!privatePrefix.test(rel) || isAbsolute(rel) || (sep === '/' && rel.includes('\\'))) {
+    throw new Error('private storage path must be inside private/ or .harness/');
   }
   try {
     execFileSync('git', ['-C', base, 'check-ignore', '-q', '--', rel], { stdio: 'ignore' });
@@ -25,8 +31,8 @@ export function privateFile(root, path) {
 
 export function ensurePrivateDirectories(root, relativeFilePath) {
   const rel = relativeFilePath?.replace(/\\/g, '/');
-  if (typeof rel !== 'string' || !rel.startsWith('private/') || rel.split('/').includes('..')) {
-    throw new Error('private storage path must be inside private/');
+  if (typeof rel !== 'string' || !privatePrefix.test(rel) || rel.split('/').includes('..')) {
+    throw new Error('private storage path must be inside private/ or .harness/');
   }
   let current = resolve(root);
   const directories = rel.split('/').slice(0, -1);
@@ -55,4 +61,39 @@ export function writePrivateFile(file, content) {
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, content, { flag: 'wx', mode: 0o600 });
   renameSync(temp, file);
+}
+
+export function readPrivateInput(root, path) {
+  const { file } = privateFile(root, path);
+  let fd;
+  try {
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > telemetryLimit) throw new Error('telemetry input must be a private regular file below 2 MiB');
+    const content = readFileSync(fd, 'utf8');
+    if (Buffer.byteLength(content) > telemetryLimit) throw new Error('telemetry input exceeds 2 MiB');
+    return content;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function appendPrivateLines(root, path, rows) {
+  const { file, relativePath } = privateFile(root, path);
+  ensurePrivateDirectories(root, relativePath);
+  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+  try {
+    const stat = fstatSync(fd);
+    const value = rows.map((row) => `${JSON.stringify(row)}\n`).join('');
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size + Buffer.byteLength(value) > telemetryLimit) throw new Error('telemetry log must be a private regular file below 2 MiB');
+    fchmodSync(fd, 0o600);
+    appendFileSync(fd, value);
+  } finally {
+    closeSync(fd);
+  }
 }

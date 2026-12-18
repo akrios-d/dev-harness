@@ -54,8 +54,8 @@ function taskLogFiles(report, log = buildTaskLog(report)) {
   };
 }
 
-export function writeTaskLog(root, report) {
-  return writeArtifacts(root, artifactDir(report), taskLogFiles(report));
+export function writeTaskLog(root, report, outDir = artifactDir(report)) {
+  return writeArtifacts(root, outDir, taskLogFiles(report));
 }
 
 function publishRun(root, report, { previous = null, baseline = null } = {}) {

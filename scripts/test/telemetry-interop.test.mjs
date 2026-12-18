@@ -32,7 +32,7 @@ const end = frontendLog.header.end;
 const report = {
   runId: frontendLog.run, startedAt: start, endedAt: end, outcome: 'PASS', events: [],
   usage: {
-    reportedCallCount: 1, source: 'copilot-otel',
+    reportedCallCount: 1, source: 'copilot-otel', tool: 'copilot',
     totals: { inputTokens: 30, outputTokens: 7, cacheReadTokens: 3, cacheWriteTokens: 0, reasoningTokens: 0 },
     byAgent: [{ name: 'lead', calls: 1, inputTokens: 30, outputTokens: 7, cacheReadTokens: 3, cacheWriteTokens: 0,
       reasoningTokens: 0, models: ['fixture-model'], how: ['outside every dispatch'], attribution: 'inferred' }],

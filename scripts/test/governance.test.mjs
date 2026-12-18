@@ -86,7 +86,7 @@ function fixture(t, { repo = 'backend', approved = true, privateIgnore = false }
   const root = mkdtempSync(join(tmpdir(), 'harness-governance-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q', root]);
-  writeFileSync(join(root, '.gitignore'), privateIgnore ? 'private/\n' : '');
+  writeFileSync(join(root, '.gitignore'), privateIgnore ? 'private/\n/.harness/*\n' : '');
   mkdirSync(join(root, 'docs/functional'), { recursive: true });
   mkdirSync(join(root, 'evidence'), { recursive: true });
   writeFileSync(join(root, 'docs/functional/notes.md'), 'Supporting notes: the order result is displayed.\n');
@@ -433,7 +433,7 @@ test('change guard pauses on new or modified untracked files without reverting t
   const root = mkdtempSync(join(tmpdir(), 'harness-guard-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q', root]);
-  writeFileSync(join(root, '.gitignore'), 'private/\n');
+  writeFileSync(join(root, '.gitignore'), 'private/\n/.harness/*\n');
   mkdirSync(join(root, 'private'), { recursive: true });
   const recordPath = 'private/run.json';
   const record = { change: 'orders-flow', repo: 'backend', scope: { allowedPaths: ['src/allowed'] } };

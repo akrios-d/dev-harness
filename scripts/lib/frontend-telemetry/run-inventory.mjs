@@ -1,6 +1,6 @@
 import { readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPrivateInput } from './run-inputs.mjs';
+import { readPrivateInput } from '../private-store.mjs';
 import { localChange } from './local-api.mjs';
 
 export function inventory(root, harness, state, screens) {
@@ -24,12 +24,12 @@ export function inventory(root, harness, state, screens) {
   const ids = new Set([...(state.ids ?? []), ...(state.tasks ?? []).map(t => t.id), ...screens]
     .filter(id => typeof id === 'string' && /^[\w-]+$/.test(id)));
   if (!ids.size) return { skills, components: null };
-  const catalog = read('private/.harness/catalog.json');
+  const catalog = read('.harness/catalog.json');
   const ds = new Set((catalog?.components ?? []).flatMap(c => String(c.selector).split(',').map(s => s.trim())));
   const locals = catalog?.locals ?? [];
   const plan = new Map();
   for (const id of ids) {
-    const spec = read(`private/.harness/specs/${id}/spec.json`);
+    const spec = read(`.harness/specs/${id}/spec.json`);
     for (const c of spec?.components ?? []) {
       const key = c.selector ?? c.name;
       if (key && !plan.has(key)) plan.set(key, ds.has(key) ? 'DesignSystem' :

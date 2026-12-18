@@ -74,11 +74,13 @@ than one is a retry; a `correction` entry by itself is not. Use paired
 activities. Person time takes priority over dependency, tool, QA/pipeline,
 agent, and driver time when intervals overlap.
 
-Runs live in `private/.harness/run/<run-id>/state.json`. Run IDs are unique
+Runs live in `.harness/run/<run-id>/state.json`. Run IDs are unique
 within the repository. Backend OpenSpec linkage, the change-guard baseline,
 and imported usage live in separate `open-spec.json`, `change-guard.json`,
 and `usage.json` files next to the state. The old
-`private/harness-telemetry/` store is not read or migrated. Writes fail if
+`private/harness-telemetry/` and `private/.harness/` stores are not read or
+migrated. Rerun project setup to install the launcher and the new ignore
+rules. Writes fail if
 Git does not ignore an output, if it is tracked, or if any path component is
 a symlink. Records must still match their change identity. Runs with open
 activities cannot be closed. Only a pointer and run status are added to
@@ -86,16 +88,17 @@ activities cannot be closed. Only a pointer and run status are added to
 
 ## Task log, dashboards and comparisons
 
-Use the same `--root`, `--record` and `--run` arguments as `report`:
+Use the same `--root`, `--record` and `--run` arguments as `report`, except
+where noted:
 
 | Command | Output |
 | --- | --- |
-| `task-log` | `resume-task-log.md` and `resume-task-log.json` beside the state, using the Frontend Autopilot schema-1 format. |
+| `node .harness/harness.mjs task-log [--run <id>] [--usage <file>] [--out <dir>]` | Write the schema-1 task logs. Defaults to the latest run and writes beside the state unless `--out` names an ignored directory under `.harness/` or `private/`. An explicit `--usage` file applies to that invocation; its raw contents are not copied. |
 | `dashboard` | Offline `index.html`, `summary.json`, and `card.json` in the dated archive, with links to the task logs, `timeline.csv`, and `metrics.zip` beside the state. Use `--against <run-id>` (optionally `--against-record <path>`) or `--baseline <metrics.zip>` for comparisons. |
 | `monitor` | Start the same interactive view for one run on a randomly scoped loopback URL. Keep the process running to receive updates; stop it with Ctrl+C. |
 | `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
 | `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
-| `history --root .` | Rebuild run pages and index archived cards in `private/.harness/runs/index.html`. No `--record` or `--run` needed. |
+| `history --root .` | Rebuild run pages and index archived cards in `.harness/runs/index.html`. No `--record` or `--run` needed. |
 
 Archive directories use `<local YYYY-MM-DD>/<HH-MM-SS>-<12-character hash>`.
 Open the generated `index.html` directly; no server, external assets, or
@@ -142,6 +145,10 @@ prints the same task-log schema. Backend-only details, including normalized
 AIU and tariff-based estimates, stay in `usage.json`.
 
 `next.mjs` records one `loop-calls.jsonl` entry when linked to an active run.
+Setup installs Copilot subagent start/stop hooks. They record role and time
+with a hashed correlation key, not the raw IDs or hook payload. A unique
+matching hook interval takes precedence over dispatch-to-return time.
+If multiple runs are open, set `HARNESS_RUN_ID` to select one for hooks.
 Compatible executors may also provide dispatch and decision entries in that
 file. Task files under `tasks/` use `<screen>.<step>.<attempt>.md` and may
 name a brief under `briefs/`; dispatch `read` entries may name files under
@@ -149,8 +156,8 @@ that run's `packets/` or `context/`. Only measurements and allowlisted
 classifications are projected: the text of tasks, briefs, packets, and
 failure reasons is never copied into telemetry. When supplied by the
 executor, `driver.rounds` contributes visual-round counts and redacted item
-labels. `private/.harness/catalog.json` and
-`private/.harness/specs/<screen>/spec.json` contribute aggregate component
+labels. `.harness/catalog.json` and
+`.harness/specs/<screen>/spec.json` contribute aggregate component
 categories, never component selectors. The backend does not create
 screenshots, visual rounds, task prompts, or dispatches on behalf of an
 executor. Missing evidence remains unavailable; no telemetry data grants
@@ -158,6 +165,27 @@ approval. The files remain private (`0600`, directories `0700`); review
 before sharing.
 
 ## Usage and cost semantics
+
+The task log, dashboard and monitor read the Copilot file exporter at
+`.harness/copilot-otel.jsonl` if there is no explicit usage import or
+per-run Devin OTLP log. Keep the exporter file local: it is an input and
+may contain fields the harness does not retain in its reports.
+
+To receive Devin OTLP/HTTP JSON logs, set `HARNESS_DEVIN_SESSIONS` to the
+comma-separated session IDs and run
+`node .harness/harness.mjs devin-collector --run <id>`. Point the local
+exporter at `http://127.0.0.1:4318/v1/logs`. The receiver accepts selected
+`api_request` events and keeps only counters, times and hashed request IDs
+in the run's `devin-usage.jsonl`.
+
+Driver calls sample Devin's local read-only SQLite session counters when
+they can bind to a session in the project (or one explicitly selected).
+Only hashed IDs and ACU/credit counters are retained. Deltas cover the
+sampled window, not necessarily the complete run. Ambiguous sessions,
+missing samples and counter resets do not produce a delta. Driver calls
+also recover completed local model requests by cursor, retaining measured
+token counts and hashed request IDs. The monitor reads those samples but
+does not poll the SQLite database independently.
 
 `import-copilot-otel` reads OTLP JSON (`resourceSpans`) or JSON-lines spans and
 keeps model, timestamp, agent label, explicit `gen_ai.usage.*` counters, and

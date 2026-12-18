@@ -3,6 +3,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copilotAgents, devinPrompt, installSkills, writeAll } from './lib/adapters.mjs';
 import { parseSetupArgs } from './lib/setup-args.mjs';
+import { installTelemetryHooks } from './lib/frontend-telemetry/agent-events.mjs';
 
 const harness = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const parsed = parseSetupArgs(process.argv.slice(2));
@@ -23,14 +24,20 @@ if (ignoreStat?.isSymbolicLink()) {
   process.exit(1);
 }
 const ignores = ignoreStat ? readFileSync(ignoreFile, 'utf8') : '';
-const privateIgnores = '# Harness: sensitive integrations stay local\nprivate/\napplication-private.yaml\n';
+const privateIgnores = '# Harness: sensitive integrations stay local\nprivate/\napplication-private.yaml\n/.harness/*\n';
 if (!ignores.endsWith(privateIgnores)) {
   writeFileSync(ignoreFile, ignores + (ignores && !ignores.endsWith('\n') ? '\n' : '') + privateIgnores);
 }
 
 const dir = join(root, '.harness');
+const launcher = join(dir, 'harness.mjs');
+if ([dir, launcher].some((path) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())) {
+  console.error('Refusing to install through a symlinked harness path.');
+  process.exit(1);
+}
 mkdirSync(join(dir, 'runs'), { recursive: true });
 writeFileSync(join(dir, 'install.json'), JSON.stringify({ harness, stack, contractsMode, linkedAt: new Date().toISOString() }, null, 2) + '\n');
+writeFileSync(launcher, readFileSync(join(harness, '.harness/harness.mjs')));
 writeFileSync(
   join(dir, 'gates.mjs'),
   `import { spawnSync } from 'node:child_process';\n` +
@@ -39,8 +46,10 @@ writeFileSync(
 writeFileSync(join(dir, 'devin-start-prompt.md'), devinPrompt(harness, stack, contractsMode));
 writeAll(root, copilotAgents(harness, stack, contractsMode));
 installSkills(harness, root, stack);
+installTelemetryHooks(root);
 
 console.log(`Linked ${target} (${stack}, contracts: ${contractsMode}).`);
 console.log('  gates:   node .harness/gates.mjs');
+console.log('  logs:    node .harness/harness.mjs task-log');
 console.log('  copilot: .github/agents/*.agent.md (use --agent=lead)');
 console.log('  devin:   .harness/devin-start-prompt.md');

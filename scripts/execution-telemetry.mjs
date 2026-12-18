@@ -3,13 +3,16 @@ import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, recordEvent, startRun,
+  buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage, latestRun, recordEvent, startRun,
 } from './lib/execution-telemetry.mjs';
 import { publishDashboard, publishHistory, readBaseline, renderComparison, writeTaskLog } from './lib/telemetry-dashboard.mjs';
 import { compareReports } from './lib/telemetry-insights.mjs';
 import { buildTaskLog, renderTaskLog } from './lib/telemetry-task-log.mjs';
 import { serveDashboard } from './lib/telemetry-live.mjs';
+import { serveCollector } from './lib/frontend-telemetry/devin-collector.mjs';
+import { captureAgentHook } from './lib/frontend-telemetry/agent-events.mjs';
 
+const TASK_LOG_USAGE = 'node .harness/harness.mjs task-log [--run <run-id>] [--usage <file>] [--out <dir>] [--root <dir>]';
 const USAGE = `Usage:
   node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id> [--benchmark <id>]
   node scripts/execution-telemetry.mjs event --root <repo> --record <run-record.json> --run <run-id> --kind <kind> --stage <id> [--activity <id>] [--gate <id>] [--agent <id>] [--status <status>] [--outcome <id>] [--cycle <n>] [--actor <id>] [--note <sanitized-summary>]
@@ -17,7 +20,8 @@ const USAGE = `Usage:
   node scripts/execution-telemetry.mjs import-normalized --root <repo> --record <run-record.json> --run <run-id> --file <assistant-usage.json|jsonl> [--tariff <tariff.json>]
   node scripts/execution-telemetry.mjs import-devin-local --root <repo> --record <run-record.json> --run <run-id> [--tariff <tariff.json>]
   node scripts/execution-telemetry.mjs report --root <repo> --record <run-record.json> --run <run-id> [--format markdown|json]
-  node scripts/execution-telemetry.mjs task-log --root <repo> --record <run-record.json> --run <run-id>
+  ${TASK_LOG_USAGE}
+  node .harness/harness.mjs devin-collector --run <run-id> [--port <port>] [--root <repo>]
   node scripts/execution-telemetry.mjs dashboard --root <repo> --record <run-record.json> --run <run-id> [--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>]
   node scripts/execution-telemetry.mjs monitor --root <repo> --record <run-record.json> --run <run-id>
   node scripts/execution-telemetry.mjs compare --root <repo> --record <run-record.json> --run <run-id> (--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>) [--format markdown|json]
@@ -29,12 +33,12 @@ Events: run-end, stage-start/end, agent-start/end, gate-start/end, decision, gat
 Also supports paired person-start/end, dependency-start/end, tool-start/end and pipeline-start/end.
 Agent-start accepts --task <screen:step> --attempt <n> [--brief-chars <n> --packet-chars <n> --task-chars <n>].
 Run-end optionally records --outcome PASS|PARTIAL|FAIL|BLOCKED for advisory history, not approval.
-Runs are stored under private/.harness/run/ and linked from the run-record.`;
+Runs are stored under .harness/run/ and linked from the run-record.`;
 
 const VALUE_OPTIONS = new Set([
   '--root', '--record', '--run', '--kind', '--stage', '--gate', '--agent', '--activity', '--status',
   '--outcome', '--cycle', '--actor', '--note', '--file', '--tariff', '--format', '--at',
-  '--benchmark', '--against', '--against-record', '--baseline',
+  '--benchmark', '--against', '--against-record', '--baseline', '--usage', '--port', '--out',
   '--task', '--attempt', '--brief-chars', '--packet-chars', '--task-chars',
 ]);
 
@@ -78,12 +82,33 @@ function comparisonInputs(common, o) {
 
 export async function main(argv = process.argv.slice(2)) {
   try {
+    if (argv[0] === 'hook') {
+      await captureAgentHook(process.cwd(), argv[1], process.stdin);
+      return 0;
+    }
     const parsed = parseArgs(argv);
-    if (parsed.help || !parsed.command) { console.log(USAGE); return 0; }
+    if (parsed.help || !parsed.command) {
+      console.log(parsed.command === 'task-log' ? `Usage: ${TASK_LOG_USAGE}` : USAGE);
+      return 0;
+    }
     const o = parsed.options;
     const root = resolve(o.root ?? process.cwd());
     if (parsed.command === 'history') {
       console.log(JSON.stringify(publishHistory(root)));
+      return 0;
+    }
+    if (parsed.command === 'task-log') {
+      const runId = o.run ?? latestRun(root);
+      const report = buildReport({ root, recordPath: o.record, runId, usageFile: o.usage && resolve(o.usage) });
+      console.log(JSON.stringify(writeTaskLog(root, report, o.out)));
+      return 0;
+    }
+    if (parsed.command === 'devin-collector') {
+      const runId = required(o, 'run');
+      const { file, endedAt } = buildReport({ root, runId, recordPath: o.record });
+      if (endedAt) throw new Error('the collector requires an open run');
+      const { url } = await serveCollector(root, file, o.port ?? '4318');
+      console.log(`OTLP JSON logs at ${url}`);
       return 0;
     }
     const common = { root, recordPath: required(o, 'record'), runId: required(o, 'run') };
@@ -106,8 +131,6 @@ export async function main(argv = process.argv.slice(2)) {
     } else if (parsed.command === 'report') {
       const report = buildReport(common);
       return printReport(buildTaskLog(report), o.format, (log) => renderTaskLog(log, report.file.replace(/state\.json$/, 'resume-task-log.json')));
-    } else if (parsed.command === 'task-log') {
-      result = writeTaskLog(root, buildReport(common));
     } else if (parsed.command === 'dashboard') {
       result = publishDashboard(root, buildReport(common), comparisonInputs(common, o));
     } else if (parsed.command === 'monitor') {

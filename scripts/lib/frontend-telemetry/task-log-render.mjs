@@ -1,5 +1,5 @@
 const TIMELINE_ROWS = 60;
-const RUN = 'node scripts/execution-telemetry.mjs';
+const RUN = 'node .harness/harness.mjs';
 const one = (t, n = 110) => { const x = String(t ?? '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
 
 export const dur = (x) => (x == null ? '—' : x < 950 ? `${Math.round(x)} ms` : x < 59500 ? `${(x / 1000).toFixed(x < 9950 ? 1 : 0)} s` : `${Math.floor(Math.round(x / 1000) / 60)} min ${String(Math.round(x / 1000) % 60).padStart(2, '0')} s`);
@@ -75,7 +75,7 @@ export function renderLog(d, jsonPath = `.harness/run/${d.run}/resume-task-log.j
     L.push('No Devin token records for this run. Session counters do not report tokens.', '');
   } else {
     L.push(`Not available from Copilot for this run${k.source ? ` (${k.source})` : ''}: its hooks carry no usage and its credits show only in the chat.`,
-      `To have them, export spans and run \`${RUN} import-copilot-otel --record <run-record> --run ${d.run} --file <export>\` after closing the run.`, '',
+      `To have them: before a run, in the VS Code settings set \`github.copilot.chat.otel.enabled\` to true, \`github.copilot.chat.otel.exporterType\` to \`file\` and \`github.copilot.chat.otel.outfile\` to \`${k.dropAt}\`; this log reads that file. Or export the session from the Agent Debug Logs panel and run \`${RUN} task-log --run ${d.run} --usage <file>\`.`, '',
       'The input the harness handed each agent is the only measure here. It is characters, not tokens:', '',
       ...(d.agents.length ? table(['Agent', 'Dispatches', 'Characters per dispatch (max)', 'Characters in total'], d.agents.map((a) => [a.role, a.dispatches, a.input.max, a.input.total])) : ['No agent was dispatched.']), '');
   }
