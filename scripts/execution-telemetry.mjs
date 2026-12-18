@@ -8,6 +8,7 @@ import {
 import { publishDashboard, publishHistory, readBaseline, renderComparison, writeTaskLog } from './lib/telemetry-dashboard.mjs';
 import { compareReports } from './lib/telemetry-insights.mjs';
 import { buildTaskLog, renderTaskLog } from './lib/telemetry-task-log.mjs';
+import { serveDashboard } from './lib/telemetry-live.mjs';
 
 const USAGE = `Usage:
   node scripts/execution-telemetry.mjs start --root <repo> --record <run-record.json> --run <run-id> [--benchmark <id>]
@@ -18,6 +19,7 @@ const USAGE = `Usage:
   node scripts/execution-telemetry.mjs report --root <repo> --record <run-record.json> --run <run-id> [--format markdown|json]
   node scripts/execution-telemetry.mjs task-log --root <repo> --record <run-record.json> --run <run-id>
   node scripts/execution-telemetry.mjs dashboard --root <repo> --record <run-record.json> --run <run-id> [--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>]
+  node scripts/execution-telemetry.mjs monitor --root <repo> --record <run-record.json> --run <run-id>
   node scripts/execution-telemetry.mjs compare --root <repo> --record <run-record.json> --run <run-id> (--against <run-id> [--against-record <run-record.json>] | --baseline <metrics.zip>) [--format markdown|json]
   node scripts/execution-telemetry.mjs history --root <repo>
 
@@ -74,7 +76,7 @@ function comparisonInputs(common, o) {
   };
 }
 
-export function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2)) {
   try {
     const parsed = parseArgs(argv);
     if (parsed.help || !parsed.command) { console.log(USAGE); return 0; }
@@ -108,6 +110,9 @@ export function main(argv = process.argv.slice(2)) {
       result = writeTaskLog(root, buildReport(common));
     } else if (parsed.command === 'dashboard') {
       result = publishDashboard(root, buildReport(common), comparisonInputs(common, o));
+    } else if (parsed.command === 'monitor') {
+      const { url } = await serveDashboard(common);
+      result = { url };
     } else if (parsed.command === 'compare') {
       const { previous, baseline } = comparisonInputs(common, o);
       if (!previous && !baseline) throw new Error('compare requires --against or --baseline');
@@ -123,4 +128,4 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main();
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main();

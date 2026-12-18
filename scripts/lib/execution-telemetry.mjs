@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { modelCalls, parseCopilotOtel } from './usage/copilot-otel.mjs';
+import { posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { attributeUsage, parseUsage, uniqueRunSpans } from './frontend-telemetry/copilot-usage.mjs';
+import { loadRunInputs, writeLoopCall } from './frontend-telemetry/run-inputs.mjs';
+import { inventory } from './frontend-telemetry/run-inventory.mjs';
 import { modelUsageRecords, parseNormalizedUsage } from './usage/normalized-records.mjs';
 import { readDevinUsage } from './usage/devin-local.mjs';
 import { activityPath, readActivity } from './execution-activity.mjs';
@@ -15,6 +18,7 @@ const LABEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const RUN_OUTCOMES = ['PASS', 'PARTIAL', 'FAIL', 'BLOCKED'];
 const PAIRED_KINDS = ['stage', 'agent', 'gate', 'person', 'dependency', 'tool', 'pipeline'];
+const harnessRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 const fail = (message) => { throw new Error(message); };
 const iso = (value) => {
@@ -119,10 +123,15 @@ function matchInterval(telemetry, kind, at, field) {
   return active.length === 1 ? { value: active[0][field], event: active[0], ambiguous: false } : { value: null, ambiguous: active.length > 1 };
 }
 
-function usageCall(span, telemetry, identity) {
+function usageCall(span, telemetry, identity, windows) {
   const at = span.at;
   const stage = matchInterval(telemetry, 'stage', at, 'stage');
-  const agent = matchInterval(telemetry, 'agent', at, 'agent');
+  let agent = matchInterval(telemetry, 'agent', at, 'agent');
+  if (!agent.value && !agent.ambiguous) {
+    const active = windows.filter((row) => row.kind === 'agent' && row.ms != null && Date.parse(row.at) <= at && Date.parse(row.at) + row.ms > at);
+    if (active.length === 1) agent = { value: active[0].name, event: active[0], ambiguous: false };
+    else if (active.length > 1) agent = { value: null, ambiguous: true };
+  }
   const gate = matchInterval(telemetry, 'gate', at, 'gate');
   const intervalFlags = [stage, agent, gate].filter((item) => item.ambiguous).length;
   const model = typeof span.model === 'string' && LABEL.test(span.model) ? span.model : null;
@@ -203,6 +212,17 @@ export function startRun({ root = process.cwd(), recordPath, runId, at = new Dat
   writePrivateJson(metadata, { identity: recordInfo.identity, benchmark: benchmarkId });
   save(recordInfo, telemetry, file, relPath);
   return { file: relPath, activityFile: activityPath(relPath), runId, startedAt: atIso };
+}
+
+export function recordDriverCall({ root = process.cwd(), recordPath, runId, startedAt, decision }) {
+  const base = resolve(root);
+  const record = recordFile(base, recordPath);
+  const { relPath, telemetry } = loadRun(base, record.identity, runId, { matchContractVersion: false });
+  if (telemetry.finishedAt || startedAt < telemetry.createdAt) return;
+  writeLoopCall(base, posix.dirname(relPath), {
+    startedAt, at: new Date().toISOString(), done: null, choice: null, reopen: false, request: false,
+    repeated: false, refused: 0, action: { id: null, type: 'next', step: label(decision.step, 'driver step'), result: null }, ran: [],
+  });
 }
 
 export function recordEvent({ root = process.cwd(), recordPath, runId, kind, at = new Date().toISOString(), ...input }) {
@@ -309,9 +329,10 @@ function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPa
   if (existsSync(file)) fail('usage was already imported for this run; start a new run to avoid duplicate attribution');
   const runStart = Date.parse(telemetry.createdAt);
   const runEnd = Date.parse(telemetry.finishedAt);
-  const { records, digest = null } = load(runStart, runEnd);
+  const { records, digest = null, operations = [] } = load(runStart, runEnd);
+  const { windows } = loadRunInputs(base, posix.dirname(relPath), telemetry);
   const calls = records.filter((row) => row.at >= runStart && row.at <= runEnd)
-    .map((row) => usageCall(row, telemetry, recordInfo.identity));
+    .map((row) => usageCall(row, telemetry, recordInfo.identity, windows));
   if (calls.length > 5000) fail('usage import exceeds the 5000-call limit');
   const tariff = tariffPath ? tariffData(tariffPath) : null;
   const usage = {
@@ -320,6 +341,7 @@ function importUsage({ root = process.cwd(), recordPath, runId, tariff: tariffPa
     importedAt: iso(at),
     imports: [{ source, importedCallCount: calls.length, sourceDigest: digest }],
     calls,
+    operations,
     tariff,
     costEstimate: estimateCost(calls, tariff),
   };
@@ -338,7 +360,30 @@ function loadExport(file, parse) {
 }
 
 export function importCopilotOtel(options) {
-  return importUsage(options, 'copilot-otel', () => loadExport(options.file, (text) => modelCalls(parseCopilotOtel(text))));
+  return importUsage(options, 'copilot-otel', (from, to) => {
+    const { records: spans, digest } = loadExport(options.file, parseUsage);
+    const selected = uniqueRunSpans(spans, options.runId, from, to);
+    if (selected.length > 20000) fail('usage import exceeds the 20000-span limit');
+    const valid = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+    const roleOf = (value) => typeof value === 'string' && LABEL.test(value) ? value : null;
+    const { operations } = attributeUsage({ spans: selected, from, to, roleOf });
+    const spanKey = (span, id) => JSON.stringify([span.trace, id]);
+    const parents = new Map(selected.filter((span) => span.id).map((span) => [spanKey(span, span.id), span]));
+    const agentFor = (span) => {
+      for (let parent = parents.get(spanKey(span, span.parent)), depth = 0; parent && depth < 64;
+        parent = parents.get(spanKey(parent, parent.parent)), depth++) {
+        if (parent.op === 'invoke_agent' && roleOf(parent.agent)) return roleOf(parent.agent);
+      }
+      return roleOf(span.agent);
+    };
+    const records = selected.filter((span) => span.op === 'chat' && (valid(span.input) != null || valid(span.output) != null)).map((span) => ({
+      at: span.start, agent: agentFor(span), model: span.model,
+      inputTokens: valid(span.input), outputTokens: valid(span.output),
+      cacheReadTokens: valid(span.cacheRead), cacheWriteTokens: valid(span.cacheWrite), reasoningTokens: valid(span.reasoning),
+      context: valid(span.context), fixed: valid(span.fixed), limit: valid(span.limit),
+    }));
+    return { records, digest, operations };
+  });
 }
 
 export function importNormalizedUsage(options) {
@@ -424,6 +469,8 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath) {
   const usageFile = runSidecar(root, relPath, 'usage.json');
   const storedUsage = existsSync(usageFile) ? readPrivateJson(usageFile, 'run usage') : { status: 'unavailable', source: null, calls: [] };
   const observed = readActivity(root, relPath, telemetry);
+  const inputs = loadRunInputs(root, posix.dirname(relPath), telemetry);
+  inputs.inventory = inventory(root, harnessRoot, telemetry, inputs.windows.flatMap(({ taskId }) => taskId ? [taskId.split(':')[0]] : []));
   const eventCounts = Object.fromEntries(['decision', 'correction', 'human-intervention'].map((kind) => [kind, events.filter((event) => event.kind === kind).length]));
   const gates = events.filter((event) => event.kind === 'gate' || event.kind === 'gate-end').map((event) => ({
     gate: event.gate, status: event.status, outcome: event.outcome, durationMs: event.durationMs, at: event.at,
@@ -453,6 +500,7 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath) {
       cacheRead: call.cacheReadTokens, model: call.model, input: call.inputTokens, output: call.outputTokens,
       context: call.context ?? null, fixed: call.fixed ?? null, limit: call.limit ?? null, usd: null,
     })),
+    operations: storedUsage.operations ?? [],
     costEstimate: storedUsage.costEstimate ?? { status: 'unavailable', amount: null, currency: null, effectiveDate: null },
   };
   return {
@@ -460,6 +508,7 @@ function projectReport(root, telemetry, { identity, benchmark }, relPath) {
     file: relPath,
     change: identity.change,
     tasks: telemetry.tasks,
+    inputs,
     repo: identity.repo,
     contractVersion: identity.contractVersion,
     benchmark,

@@ -11,6 +11,7 @@ import { buildReport, importCopilotOtel, importDevinLocal, importNormalizedUsage
 import { checkChanges, snapshotChanges } from '../lib/change-guard.mjs';
 import { publishDashboard, readBaseline } from '../lib/telemetry-dashboard.mjs';
 import { runProfile, screenMetrics } from '../lib/telemetry-task-log.mjs';
+import { serveDashboard } from '../lib/telemetry-live.mjs';
 
 const rootHarness = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -269,6 +270,33 @@ test('keeps overlapping agent intervals unassigned and does not report zero call
   ]);
 });
 
+test('Copilot ingestion deduplicates native spans and exports operations without trace identifiers', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0) });
+  recordEvent({ ...common, kind: 'run-end', at: at(5), outcome: 'PASS' });
+  const file = join(root, 'usage.json');
+  const chat = { ...call(at(2), { 'gen_ai.usage.input_tokens': 9, 'gen_ai.usage.output_tokens': 2 }),
+    spanId: 'private-chat', parentSpanId: 'private-parent', traceId: 'private-trace' };
+  writeFileSync(file, JSON.stringify([
+    { name: 'invoke_agent', startTime: at(1), traceId: 'private-trace', spanId: 'private-parent',
+      attributes: { 'gen_ai.agent.name': 'backend', 'harness.run.id': runId } },
+    chat, chat,
+    { name: 'execute_tool', startTime: at(3), endTime: at(3, 1), traceId: 'private-trace', parentSpanId: 'private-parent',
+      attributes: { 'gen_ai.tool.name': 'read_file' } },
+    { ...chat, traceId: 'unrelated-trace', spanId: 'unrelated-span', runId: 'another-run' },
+  ]));
+  assert.equal(importCopilotOtel({ ...common, file }).importedCallCount, 1);
+  const report = buildReport(common);
+  assert.equal(report.usage.byAgent[0].name, 'backend');
+  const files = publishDashboard(root, report);
+  const json = readFileSync(join(root, files['resume-task-log.json']), 'utf8');
+  assert.doesNotMatch(json, /private-(chat|parent|trace)/);
+  assert.deepEqual(JSON.parse(json).operations.map(({ kind, name, parentIndex, ms }) => [kind, name, parentIndex, ms]), [
+    ['invocation', 'backend', null, 0], ['tool', 'read_file', 0, 1000],
+  ]);
+});
+
 test('publishes all ten measured metrics and attributes retries only to their task', (t) => {
   const root = project(t);
   const common = { root, recordPath, runId };
@@ -297,9 +325,11 @@ test('publishes all ten measured metrics and attributes retries only to their ta
   const report = buildReport(common);
   const metrics = { wallMs: 300000, tokens: 260, retries: 1, chars: 130, waitMs: 10000, retryMs: 60000,
     errors: 1, peak: 200, retryTokens: 150, fixed: 35 };
-  assert.deepEqual(runProfile(report), { metrics, times: {
+  const { metrics: measuredMetrics, times } = runProfile(report);
+  assert.deepEqual(measuredMetrics, metrics);
+  assert.deepEqual(times, {
     'Decision wait': 10000, 'Dependency wait': 0, Tools: 0, QA: 20000, 'Agent window': 90000, Driver: 0, Unattributed: 180000,
-  } });
+  });
   assert.deepEqual(screenMetrics(report), [{ screen: 'orders', metrics: { ...metrics, wallMs: 180000, waitMs: 0 } }]);
   const files = publishDashboard(root, report);
   assert.deepEqual(readBaseline(join(root, files['metrics.zip'])).metrics, metrics);
@@ -351,14 +381,13 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   assert.equal(taskLog.change, undefined);
   const history = run('history');
   const html = readFileSync(join(root, history['index.html']), 'utf8');
-  assert.match(html, /50\.0% \(1\/2\)/);
-  assert.match(html, /Median wall time: 330000 ms/);
-  assert.match(html, /\d{4}-\d\d-\d\d\/\d\d-\d\d-\d\d-[a-f0-9]{12}\/index\.html/);
-  assert.match(html, /Lost recorded PASS.*Recorded error events/);
+  assert.ok(html.includes('Harness Insights'));
+  assert.ok(html.includes('"run":"later"') && html.includes('"status":"FAIL"'));
+  assert.ok(/"path":"\d{4}-\d\d-\d\d\/\d\d-\d\d-\d\d-[a-f0-9]{12}"/.test(html));
   const dashboard = run('dashboard', '--record', recordPath, '--run', 'later');
   assert.match(dashboard['index.html'], /^private\/\.harness\/runs\//);
   assert.equal(JSON.parse(readFileSync(join(root, dashboard['card.json']), 'utf8')).run, 'later');
-  assert.doesNotMatch(readFileSync(join(root, dashboard['index.html']), 'utf8'), /<script>/);
+  assert.doesNotMatch(readFileSync(join(root, dashboard['index.html']), 'utf8'), /1\+1|<script> "sample"/);
   assert.equal(readFileSync(join(root, dashboard['timeline.csv']), 'utf8'), [
     'time,kind,name,ms,status',
     `"${at(9)}","person","build","","ok"`,
@@ -383,6 +412,64 @@ test('publishes private task logs, offline history and a numeric-only baseline w
   const invalid = join(root, 'private/invalid.zip');
   writeFileSync(invalid, valid);
   assert.throws(() => readBaseline(invalid), /Invalid summary/);
+});
+
+test('reads native loop calls, task files and visual inventory without copying prompt text or opening a gate', (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  startRun({ ...common, at: at(0) });
+  const dir = join(root, runDir);
+  for (const path of ['tasks', 'briefs', 'packets']) mkdirSync(join(dir, path));
+  mkdirSync(join(root, 'private/.harness/specs/orders'), { recursive: true });
+  const taskText = 'read briefs/developer.md\nfix (attempt 2)\nfailed: private diagnosis';
+  writeFileSync(join(dir, 'tasks/orders.implement.2.md'), taskText);
+  writeFileSync(join(dir, 'briefs/developer.md'), 'private brief');
+  writeFileSync(join(dir, 'packets/orders.md'), 'private packet');
+  writeFileSync(join(root, 'private/.harness/catalog.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
+  writeFileSync(join(root, 'private/.harness/specs/orders/spec.json'), JSON.stringify({ components: [{ selector: 'widget-a' }] }));
+  writeFileSync(join(dir, 'loop-calls.jsonl'), [
+    { startedAt: at(0), at: at(1), action: { id: 'action-1', type: 'dispatch' }, dispatches: [
+      { taskId: 'orders:implement', role: 'backend', attempt: 2, task: `${runDir}/tasks/orders.implement.2.md`, read: [`${runDir}/packets/orders.md`] },
+    ] },
+    { startedAt: at(2), at: at(2), done: 'action-1', action: { type: 'end' } },
+  ].map((row) => JSON.stringify(row)).join('\n'));
+  recordEvent({ ...common, kind: 'run-end', at: at(3), outcome: 'PASS' });
+  const stateFile = join(root, statePath);
+  const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+  state.driver.rounds = { orders: [{ n: 1, before: 2, after: 1, handed: [{ subject: 'private visual subject', owner: 'backend' }],
+    held: [], fixed: ['private visual subject'], added: [] }] };
+  writeFileSync(stateFile, JSON.stringify(state));
+  const exported = publishDashboard(root, buildReport(common));
+  const text = readFileSync(join(root, exported['resume-task-log.json']), 'utf8');
+  const log = JSON.parse(text);
+  assert.equal(log.header.calls, 2);
+  assert.equal(log.header.dispatchActions, 1);
+  assert.equal(log.timeline[0].input.total, taskText.length + 'private brief'.length + 'private packet'.length);
+  assert.equal(log.fixCycles[0].closed, null);
+  assert.deepEqual(log.rounds.orders[0].fixed, ['item-1']);
+  assert.equal(log.inventory.components.DesignSystem, 1);
+  assert.ok(log.inventory.skills.length);
+  assert.doesNotMatch(text, /private diagnosis|private brief|private packet|private visual subject|widget-a/);
+  assert.deepEqual(buildReport(common).gates, []);
+});
+
+test('live dashboard offers the private snapshot on a random loopback URL', async (t) => {
+  const root = project(t);
+  const common = { root, recordPath, runId };
+  startRun(common);
+  const { server, url } = await serveDashboard(common);
+  t.after(() => server.close());
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9-]{36}\/$/);
+  assert.equal((await fetch(new URL('/', url))).status, 404);
+  const page = await fetch(url);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.match(await page.text(), /EventSource\('events'\)/);
+  const response = await fetch(new URL('events', url));
+  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  const reader = response.body.getReader();
+  const { value } = await reader.read();
+  await reader.cancel();
+  assert.match(Buffer.from(value).toString('utf8'), /"run":"run-001"/);
 });
 
 test('rejects tracked run records and symlinked dashboard output', (t) => {

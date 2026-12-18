@@ -1,8 +1,11 @@
 # Execution and AI usage telemetry
 
 The shared CLI records a run against an existing run-record and generates
-private task logs, offline dashboards, and benchmark comparisons. It does not
+private task logs, interactive dashboards, and benchmark comparisons. It does not
 collect prompts, transcripts, source diffs, trace IDs, or arbitrary export attributes.
+The dashboard, comparison, ZIP, Copilot span reader, task-log renderer, and
+component inventory are based on the authorized Frontend Autopilot modules
+described in [the provenance note](../scripts/lib/frontend-telemetry/PROVENANCE.md).
 
 ## CLI
 
@@ -89,13 +92,15 @@ Use the same `--root`, `--record` and `--run` arguments as `report`:
 | --- | --- |
 | `task-log` | `resume-task-log.md` and `resume-task-log.json` beside the state, using the Frontend Autopilot schema-1 format. |
 | `dashboard` | Offline `index.html`, `summary.json`, and `card.json` in the dated archive, with links to the task logs, `timeline.csv`, and `metrics.zip` beside the state. Use `--against <run-id>` (optionally `--against-record <path>`) or `--baseline <metrics.zip>` for comparisons. |
+| `monitor` | Start the same interactive view for one run on a randomly scoped loopback URL. Keep the process running to receive updates; stop it with Ctrl+C. |
 | `compare --against <run-id>` | Compare the selected run with a prior run. Add `--against-record <path>` for another record in the same repository, or `--format json` for structured output. |
 | `compare --baseline <metrics.zip>` | Compare with an unmodified numeric export without extracting it or generating advisories. |
 | `history --root .` | Rebuild run pages and index archived cards in `private/.harness/runs/index.html`. No `--record` or `--run` needed. |
 
 Archive directories use `<local YYYY-MM-DD>/<HH-MM-SS>-<12-character hash>`.
 Open the generated `index.html` directly; no server, external assets, or
-telemetry upload are required. These are point-in-time reports. Rerun the
+telemetry upload are required. Offline reports still support filters, inspection,
+CSV and ZIP exports, and history comparisons. Rerun the
 command after recording more events or importing usage. `history` refreshes
 the run pages with automatic comparisons, replacing any custom comparison.
 
@@ -132,15 +137,25 @@ The shared CSV uses `time,kind,name,ms,status`, newest first, with CRLF row
 separators and blank cells for unknown values. Paired records use the activity
 start time and reported duration; run markers and private notes do not become
 timeline rows. The task-log JSON uses schema `1` and the frontend names for
-the header, timeline, agents, usage and timing. Missing frontend-only data,
-including loop calls, task files, visual fix rounds, and component inventory,
-remains null or an empty collection as appropriate. The backend commands
-record their own lifecycle and export snapshots; they do not run the
-frontend's live dashboard or dispatch protocol. `report --format json`
+the header, timeline, agents, usage and timing. `report --format json`
 prints the same task-log schema. Backend-only details, including normalized
-AIU and tariff-based estimates, stay in `usage.json`. Requests, prompts and
-transcripts are not exported. The files remain private (`0600`, directories
-`0700`); review before sharing.
+AIU and tariff-based estimates, stay in `usage.json`.
+
+`next.mjs` records one `loop-calls.jsonl` entry when linked to an active run.
+Compatible executors may also provide dispatch and decision entries in that
+file. Task files under `tasks/` use `<screen>.<step>.<attempt>.md` and may
+name a brief under `briefs/`; dispatch `read` entries may name files under
+that run's `packets/` or `context/`. Only measurements and allowlisted
+classifications are projected: the text of tasks, briefs, packets, and
+failure reasons is never copied into telemetry. When supplied by the
+executor, `driver.rounds` contributes visual-round counts and redacted item
+labels. `private/.harness/catalog.json` and
+`private/.harness/specs/<screen>/spec.json` contribute aggregate component
+categories, never component selectors. The backend does not create
+screenshots, visual rounds, task prompts, or dispatches on behalf of an
+executor. Missing evidence remains unavailable; no telemetry data grants
+approval. The files remain private (`0600`, directories `0700`); review
+before sharing.
 
 ## Usage and cost semantics
 
@@ -148,7 +163,9 @@ transcripts are not exported. The files remain private (`0600`, directories
 keeps model, timestamp, agent label, explicit `gen_ai.usage.*` counters, and
 allowlisted `harness.context.tokens`, `harness.context.fixed_tokens`, and
 `harness.context.limit` measurements. Import requires one closed run window. Spans outside it are
-ignored. A call gets a stage, gate or agent only when exactly one matching
+ignored. The native parser filters spans tagged for other runs, deduplicates
+spans within the run, and retains sanitized operation timing and parent
+indices without keeping trace identifiers. A call gets a stage, gate or agent only when exactly one matching
 recorded interval covers its timestamp; overlapping intervals remain
 unassigned, even with the same label. An explicitly reported agent label can
 be used when there is no active agent interval. No role, stage, prompt, or token

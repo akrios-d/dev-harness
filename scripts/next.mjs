@@ -3,7 +3,9 @@ import { join, relative, resolve } from 'node:path';
 import { decide } from './lib/driver.mjs';
 import { loadChange } from './lib/openspec.mjs';
 import { observeActivity } from './lib/execution-activity.mjs';
+import { recordDriverCall } from './lib/execution-telemetry.mjs';
 
+const startedAt = new Date().toISOString();
 const finish = observeActivity('driver', 'next');
 process.once('exit', (code) => finish(code === 0 ? 'ok' : 'error'));
 
@@ -34,6 +36,12 @@ const story = loadChange({ root: osRoot, change });
 const changeRepository = contractsMode === 'backend' ? 'backend' : (runRecord?.changeRepository ?? runRecord?.userStoryRepository ?? 'contracts');
 if (story.status === 'active') story.path = relative(resolve(osRoot, '..'), join(osRoot, 'changes', change)).replace(/\\/g, '/');
 
-console.log(JSON.stringify(decide({
+const decision = decide({
   story, runRecord, contractsMode, root: process.cwd(), changeRepository, runId: opt('--run'),
-}), null, 2));
+});
+const activeRun = opt('--run') ?? runRecord?.executionTelemetry?.runs?.at(-1)?.runId;
+if (runRecord && activeRun) {
+  try { recordDriverCall({ recordPath: recordFile, runId: activeRun, startedAt, decision }); }
+  catch (error) { console.error(`execution-telemetry: ${error.message}`); }
+}
+console.log(JSON.stringify(decision, null, 2));
